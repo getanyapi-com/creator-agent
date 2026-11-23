@@ -38,6 +38,14 @@
   --dev-active: oklch(0.3 0.05 80);
   --dev-active-fg: oklch(0.97 0.04 95);
 
+  /* The logo, a pair of eyeballs (src/brand/). The tab icon, app icon and social preview are images
+     drawn on the server, which reads these light values from this file (src/brand/tokenColors.ts). */
+  --mark-sclera: oklch(1 0 0);
+  --mark-pupil: oklch(0.145 0 0);
+  --mark-line: var(--fg);
+  --mark-iris: var(--accent-text);
+  --mark-tile: var(--accent);
+
   --radius-control: 10px;
   --radius-card: 14px;
   --motion: 150ms;
@@ -61,6 +69,10 @@
   --contradicted: oklch(0.72 0.16 25);
   --danger: oklch(0.52 0.17 27);
   --danger-fg: oklch(1 0 0);
+
+  /* An eyeball stays white in the dark; its outline turns light so the shape still has an edge. */
+  --mark-sclera: oklch(0.97 0 0);
+  --mark-pupil: oklch(0.17 0 0);
 
   --dev-bg: oklch(0.3 0.05 85);
   --dev-border: oklch(0.38 0.06 85);

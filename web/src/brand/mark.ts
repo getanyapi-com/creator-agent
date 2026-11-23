@@ -1,0 +1,30 @@
+/** Every mark is drawn on this square, so one drawing serves the tab icon, the header and the home page. */
+export const MARK_VIEWBOX = "0 0 32 32";
+
+/** The colours a mark is drawn in: CSS variables on the page, literal colours in a drawn image. */
+export interface MarkColors {
+  sclera: string;
+  pupil: string;
+  line: string;
+  iris: string;
+}
+
+/** Where the eyes look: x and y from -1 to 1, 0 0 straight ahead, a length of 1 as far as the pupils can go. */
+export interface Gaze {
+  x: number;
+  y: number;
+}
+
+export interface MarkProps {
+  colors: MarkColors;
+  /** Only the direction that moves is handed one; the others look where they were drawn to look. */
+  gaze?: Gaze;
+}
+
+/** The colours on the page: the tokens in src/styles/tokens.css, which the dark theme redefines. */
+export const PAGE_MARK_COLORS: MarkColors = {
+  sclera: "var(--mark-sclera)",
+  pupil: "var(--mark-pupil)",
+  line: "var(--mark-line)",
+  iris: "var(--mark-iris)",
+};
