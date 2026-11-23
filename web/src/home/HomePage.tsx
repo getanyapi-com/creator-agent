@@ -1,10 +1,12 @@
 "use client";
 
 import { LEAD } from "@/auth/tierCopy";
+import { PROMISE } from "@/lib/brand";
 import { useWallet } from "@/auth/WalletState";
 import { useHref } from "@/dev/useHref";
 import type { FeedItem, OwnFeedItem } from "@/data/types";
 import { AskBox } from "@/home/AskBox";
+import { Logo } from "@/brand/Logo";
 import { Header } from "@/components/Header";
 import { QuestionTile } from "@/home/QuestionTile";
 
@@ -39,7 +41,8 @@ export function HomePage({ feed, yours }: { feed: FeedItem[]; yours: { items: Ow
       <Header />
       <main className="mx-auto max-w-6xl px-4 pb-24 sm:px-6">
         <section className="mx-auto max-w-2xl pt-12 sm:pt-20">
-          <h1 className="text-display font-semibold text-balance">Find TikTok creators by the videos that prove it.</h1>
+          <Logo className="mb-5 size-20" />
+          <h1 className="text-display font-semibold text-balance">{PROMISE}</h1>
           <p className="mt-3 text-lead text-fg-muted">{LEAD[tier]}</p>
           <AskBox />
         </section>
