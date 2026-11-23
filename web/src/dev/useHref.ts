@@ -1,7 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { DEV_TOOLS } from "./useViewState";
+import { DEV_TOOLS } from "./devTools";
 
 function useDevHref(): (path: string) => string {
   const query = useSearchParams().toString();
