@@ -14,6 +14,8 @@ const bool = z.preprocess(
 /** Optional text: absent, or set to something. */
 const optional = z.preprocess(blankIsAbsent, z.string().min(1).optional());
 
+const appUrlSchema = z.preprocess(blankIsAbsent, z.url().default("http://localhost:3000")).transform((url) => url.replace(/\/+$/, ""));
+
 /** 32 random bytes, base64, as lurk's `src/lib/crypto.ts` reads it. */
 const KEY_BYTES = 32;
 
@@ -21,7 +23,7 @@ const schema = z
   .object({
     DATABASE_URL: z.string().min(1),
     /** The public origin; the OAuth redirect registered at AnyAPI is `<APP_URL>/connect/callback` (lurk `src/lib/config.ts`). */
-    APP_URL: z.preprocess(blankIsAbsent, z.url().default("http://localhost:3000")).transform((url) => url.replace(/\/+$/, "")),
+    APP_URL: appUrlSchema,
     /** Encrypts stored AnyAPI refresh and access tokens; needed only when wallets can connect. */
     APP_ENCRYPTION_KEY: optional.refine((key) => key === undefined || Buffer.from(key, "base64").length === KEY_BYTES, `APP_ENCRYPTION_KEY must be ${KEY_BYTES} random bytes, base64`),
     /** Printed by `pnpm --filter web anyapi:register`. Unset: no wallet can connect and every account is free. */
@@ -52,4 +54,12 @@ export type Config = z.infer<typeof schema>;
 /** The environment, checked where it is read; a missing required setting fails the request that needs it. */
 export function config(): Config {
   return schema.parse(process.env);
+}
+
+/**
+ * The public origin alone, for the root layout's metadata (the social preview's absolute address). It reads nothing
+ * else, so that metadata does not fail where the rest of the environment is unset, as during `next build`.
+ */
+export function appUrl(): string {
+  return appUrlSchema.parse(process.env.APP_URL);
 }
