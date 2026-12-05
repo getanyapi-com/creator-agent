@@ -58,11 +58,14 @@ export interface Completion {
 export class ModelCallError extends Error {
   readonly noSeller: boolean;
   readonly notRun: boolean;
+  /** The service's answer as it sent it, outside text: the message keeps only its status and error code. Empty when nothing answered. */
+  readonly body: string;
 
   constructor(message: string, status: number | null, body = "") {
     super(status === null ? message : `HTTP ${status} ${errorCode(body)}`.trim());
     this.noSeller = status === 404 && body.includes("minimum_discount_not_met");
     this.notRun = status !== null && provenNotRun(status);
+    this.body = body;
   }
 }
 
