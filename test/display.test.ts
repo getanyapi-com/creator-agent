@@ -95,6 +95,11 @@ describe("patterns in the display object (2026-12-05)", () => {
     const unlabelled = toDisplay({ ...out, answer: { ...out.answer, patterns: [{ pattern: "", videoIds: ["721", "722"] }] } });
     expect(unlabelled.patterns.map((p) => [p.text, p.videoIds])).toEqual([["", ["721", "722"]]]);
   });
+
+  it("gives a pattern section without a heading of its own no placeholder heading", async () => {
+    const { display } = await run(undefined, { videos: [{ video_id: "722" }], sections: [{ kind: "pattern", heading: "", reason: "", members: ["721", "722"] }] });
+    expect(display.sections.filter((s) => s.kind === "pattern").map((s) => [s.heading, s.videoIds])).toEqual([["", ["721", "722"]]]);
+  });
 });
 
 describe("the contact gate (round 4, A2)", () => {

@@ -25,8 +25,12 @@ export interface AnswerSection {
   videoIds: string[];
 }
 
-/** Headings the code writes when it builds or repairs a section, or when the model's heading did not hold. */
-export const CODE_HEADINGS: Record<SectionKind, string> = { best: "Best fit", group: "Also fit", pattern: "Pattern" };
+/**
+ * Headings the code writes when it builds or repairs a creator section, or when the model's heading did
+ * not hold. A pattern section has none: without a heading of its own it is shown untitled, never under
+ * a placeholder word (2026-12-05).
+ */
+export const CODE_HEADINGS: Record<Exclude<SectionKind, "pattern">, string> = { best: "Best fit", group: "Also fit" };
 
 type Raw = Record<string, unknown>;
 
@@ -65,7 +69,7 @@ export function settleSections(written: FinishSection[], scope: SectionScope): A
   for (const s of written) {
     if (s.kind === "pattern") {
       const videoIds = [...new Set(s.members.filter((id) => scope.videoIds.has(id)))];
-      out.push({ kind: "pattern", heading: s.heading || CODE_HEADINGS.pattern, reason: s.reason || null, handles: [], videoIds });
+      out.push({ kind: "pattern", heading: s.heading, reason: s.reason || null, handles: [], videoIds });
       continue;
     }
     const handles = [...new Set(s.members.map(handleOf))].filter((h) => inAnswer.has(h) && !placed.has(h));

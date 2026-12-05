@@ -126,7 +126,7 @@ function pattern(b: Builder, p: AnswerPattern): DisplayPattern[] {
 
 /** One section with its members' code-computed fields; heading and reason pass the gate like other model text. */
 function section(b: Builder, s: AnswerSection, creators: Map<string, DisplayCreator>): DisplaySection {
-  const heading = b.clean("model", s.heading)?.trim() || CODE_HEADINGS[s.kind];
+  const heading = b.clean("model", s.heading)?.trim() || (s.kind === "pattern" ? "" : CODE_HEADINGS[s.kind]);
   const reason = s.reason ? b.clean("model", s.reason)?.trim() || null : null;
   const videos = videoRows(b, s.videoIds);
   return { kind: s.kind, heading, reason, creators: s.handles.flatMap((h) => creators.get(h) ?? []), videos, videoIds: videos.map((v) => v.id) };

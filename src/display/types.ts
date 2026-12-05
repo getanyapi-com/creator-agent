@@ -112,6 +112,7 @@ export interface DisplayEvidence {
 
 export interface DisplaySection {
   kind: "best" | "group" | "pattern";
+  /** Empty for a pattern section without a heading of its own (its videos are shown untitled). */
   heading: string;
   /** One or two sentences; null when the code built the section or its reason was not shown by the evidence. */
   reason: string | null;
