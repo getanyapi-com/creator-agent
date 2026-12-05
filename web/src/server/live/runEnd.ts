@@ -2,6 +2,7 @@ import { DrizzleQueryError } from "drizzle-orm";
 import { stripContacts } from "../../../../src/contacts.ts";
 import { db } from "@/db";
 import { writeSpend, type SpendRow } from "./houseSpend";
+import type { ModelFailure } from "./modelFailures";
 import { finishRun } from "./store";
 
 type Outcome = Parameters<typeof finishRun>[1];
@@ -29,6 +30,11 @@ function withoutSecrets(text: string): string {
   return values.sort((a, b) => b.length - a.length).reduce((shown, value) => shown.replaceAll(value, "[secret removed]"), text);
 }
 
+/** Text from outside the code, fit for the server log: every configured secret and every contact detail removed. */
+function scrubbed(text: string): string {
+  return stripContacts(withoutSecrets(text), "user").clean;
+}
+
 /**
  * Logs on the server why a run failed with an exception, by run id: the error's message with every configured
  * secret and every contact detail removed, since a message can quote what it failed on (a JSON parse error quotes
@@ -38,10 +44,19 @@ export function logRunFailure(runId: string, err: unknown): void {
   if (err instanceof Error) {
     const head = String(err);
     const frames = err.stack?.startsWith(head) ? err.stack.slice(head.length) : "";
-    console.error(`live run ${runId} failed: ${stripContacts(withoutSecrets(head), "user").clean}${withoutSecrets(frames)}`);
+    console.error(`live run ${runId} failed: ${scrubbed(head)}${withoutSecrets(frames)}`);
   } else {
     console.error(`live run ${runId} failed: a thrown ${typeof err}, not an Error`);
   }
+}
+
+/**
+ * Logs on the server why a run ended without one paid call, by run id, on one line: each model call that failed,
+ * with its model, the core's reason and the service's answer, scrubbed since that answer is outside text.
+ */
+export function logNotStarted(runId: string, failures: ModelFailure[]): void {
+  const each = failures.map((f) => `${scrubbed(f.model)}: ${scrubbed(f.reason)}${f.body === "" ? "" : ` ${JSON.stringify(scrubbed(f.body))}`}`);
+  console.error(`live run ${runId} could not start: ${each.length === 0 ? "no model call failed" : each.join("; ")}`);
 }
 
 /** Runs this process could not end, each with the attempt that ends it. */
