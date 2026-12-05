@@ -14,12 +14,13 @@ export interface ImageColors extends MarkColors {
 }
 
 export async function imageColors(): Promise<ImageColors> {
-  const c = await readLightColors(["mark-sclera", "mark-pupil", "mark-line", "mark-iris", "mark-tile", "bg", "fg", "fg-muted", "accent-soft"]);
+  const c = await readLightColors(["mark-sclera", "mark-pupil", "mark-line", "mark-iris", "mascot-eyes-screen", "mark-tile", "bg", "fg", "fg-muted", "accent-soft"]);
   return {
     sclera: c["mark-sclera"],
     pupil: c["mark-pupil"],
     line: c["mark-line"],
     iris: c["mark-iris"],
+    eyesScreen: c["mascot-eyes-screen"],
     tile: c["mark-tile"],
     bg: c.bg,
     fg: c.fg,
