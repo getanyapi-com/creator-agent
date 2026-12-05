@@ -46,6 +46,12 @@
   --mark-iris: var(--accent-text);
   --mark-tile: var(--accent);
 
+  /* Mascot "Owl" (src/brand/mascots/): a night owl up too late, its face lit by the reel it is watching.
+     The eyes are the mark's own sclera and pupil; the outline is --mark-line. */
+  --mascot-owl-body: oklch(0.38 0.09 272);
+  --mascot-owl-beak: oklch(0.8 0.15 75);
+  --mascot-owl-screen: oklch(0.88 0.09 220);
+
   --radius-control: 10px;
   --radius-card: 14px;
   --motion: 150ms;
@@ -73,6 +79,11 @@
   /* An eyeball stays white in the dark; its outline turns light so the shape still has an edge. */
   --mark-sclera: oklch(0.97 0 0);
   --mark-pupil: oklch(0.17 0 0);
+
+  /* The owl lightens a step so its indigo still separates from the dark page. */
+  --mascot-owl-body: oklch(0.46 0.1 272);
+  --mascot-owl-beak: oklch(0.8 0.14 75);
+  --mascot-owl-screen: oklch(0.86 0.09 220);
 
   --dev-bg: oklch(0.3 0.05 85);
   --dev-border: oklch(0.38 0.06 85);
