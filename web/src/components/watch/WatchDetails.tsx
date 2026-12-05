@@ -29,7 +29,7 @@ export function WatchDetails({ item, evidence, reveal, onReveal }: Props) {
         </>
       ) : (
         <>
-          {reveal !== undefined && <Reveal handle={creator.handle} result={reveal} onReveal={() => onReveal(creator.handle)} full />}
+          {reveal !== undefined && <Reveal handle={creator.handle} hasEmail={creator.hasPublicEmail} result={reveal} onReveal={() => onReveal(creator.handle)} full />}
           <Views creator={creator} />
           <VideoFacts video={video} />
           <div>

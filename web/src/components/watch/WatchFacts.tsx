@@ -42,7 +42,7 @@ export function WatchFacts({ item, reveal, onReveal, silent, detailsOpen, onDeta
       )}
       {silent && <p className="text-fg-muted">This browser started it muted. Turn the sound on with TikTok&apos;s speaker button on the video.</p>}
       <div className="flex items-center gap-2 pt-1.5">
-        {creator !== null && <Reveal handle={creator.handle} result={reveal} onReveal={() => onReveal(creator.handle)} />}
+        {creator !== null && <Reveal handle={creator.handle} hasEmail={creator.hasPublicEmail} result={reveal} onReveal={() => onReveal(creator.handle)} />}
         <button
           type="button"
           onClick={onDetails}
