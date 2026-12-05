@@ -17,16 +17,28 @@ export function logWriteFailure(runId: string, write: "progress" | "spend" | "en
   console.error(`live run ${runId}: the ${write} write failed: ${reason(err)}`);
 }
 
+/** The settings that hold a credential: the gateway keys, the Clerk secret key, the token encryption key and the database URL with its password. */
+const SECRET_SETTINGS = ["ANYAPI_HOUSE_API_KEY", "SURPLUS_API_KEY", "CLERK_SECRET_KEY", "APP_ENCRYPTION_KEY", "DATABASE_URL"] as const;
+
 /**
- * Logs on the server why a run failed with an exception, by run id: the error's message with every contact detail
- * removed, since a message can quote what it failed on (a JSON parse error quotes the text), and its stack frames,
- * which name only code. No key reaches an error message: keys travel only in request headers.
+ * The text with every configured secret's value replaced, longest first so no part of one that holds another is
+ * left. A key can reach an error message: fetch quotes a header value it refuses, such as `Bearer <key>` with a newline in it.
+ */
+function withoutSecrets(text: string): string {
+  const values = SECRET_SETTINGS.map((name) => process.env[name]).filter((value): value is string => value !== undefined && value !== "");
+  return values.sort((a, b) => b.length - a.length).reduce((shown, value) => shown.replaceAll(value, "[secret removed]"), text);
+}
+
+/**
+ * Logs on the server why a run failed with an exception, by run id: the error's message with every configured
+ * secret and every contact detail removed, since a message can quote what it failed on (a JSON parse error quotes
+ * the text, a refused header its value), and its stack frames, which name only code.
  */
 export function logRunFailure(runId: string, err: unknown): void {
   if (err instanceof Error) {
     const head = String(err);
     const frames = err.stack?.startsWith(head) ? err.stack.slice(head.length) : "";
-    console.error(`live run ${runId} failed: ${stripContacts(head, "user").clean}${frames}`);
+    console.error(`live run ${runId} failed: ${stripContacts(withoutSecrets(head), "user").clean}${withoutSecrets(frames)}`);
   } else {
     console.error(`live run ${runId} failed: a thrown ${typeof err}, not an Error`);
   }
