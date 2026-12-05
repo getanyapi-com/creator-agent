@@ -68,9 +68,9 @@ export function validateFinish(store: EvidenceStore, args: FinishArgs, run: RunF
   }));
   const checked = applyChecks(store, written, args.checks, run.nowSec);
   lookedUpOutside(store, checked.removed, run.lookedUp, fail);
-  const closeFound = closeShown(checked.creators.length, run.wanted)
-    ? admitClose({ store, checks: args.checks, nowSec: run.nowSec, exact: new Set(checked.creators.map((c) => c.handle)) }, [...checked.oneMiss.map(nominated), ...args.closeNamed])
-    : { close: [], meets: [], notes: [] };
+  // A nominee that misses nothing is listed whether or not close matches are shown.
+  const admitted = admitClose({ store, checks: args.checks, nowSec: run.nowSec, exact: new Set(checked.creators.map((c) => c.handle)) }, [...checked.oneMiss.map(nominated), ...args.closeNamed]);
+  const closeFound = closeShown(checked.creators.length, run.wanted) ? admitted : { ...admitted, close: [], notes: [] };
   const sections = args.sections.map((s, i) => ({ ...s, heading: textCheck(`section ${i + 1} heading`, s.heading), reason: textCheck(`section ${i + 1} reason`, s.reason) }));
   const answer = withoutCreatorList(textCheck("answer", args.answer), checked.creators.map((c) => c.handle), fail);
   const kept: FinishArgs = {

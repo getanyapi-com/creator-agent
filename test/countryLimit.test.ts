@@ -126,6 +126,22 @@ describe("a country limit is decided on where the creator is based, else on the 
     expect(out.answer.finishedBy).toBe("model");
     expect(out.answer.creators.map((c) => c.handle)).toEqual(["amber"]);
   });
+
+  it("lists a close nominee that meets every limit when no number was asked for and another creator is listed", async () => {
+    const api = tiktok({ amber: "US", bea: "US" }, [searchRow("722", "bea", 410)]);
+    const named = finish("f", [["bea", "722"]], { close: [{ handle: "amber", proof_video_id: "731", evidence_id: "731" }] });
+    const { out } = await run(api, [search(), inspect, named]);
+    expect(out.answer.creators.map((c) => c.handle)).toEqual(["bea", "amber"]);
+    expect(out.answer.close).toEqual([]);
+  });
+
+  it("shows no close match beside an exact creator when no number was asked for", async () => {
+    const api = tiktok({ amber: "CA", bea: "US" }, [searchRow("722", "bea", 410)]);
+    const named = finish("f", [["bea", "722"]], { close: [{ handle: "amber", proof_video_id: "731", evidence_id: "731" }] });
+    const { out } = await run(api, [search(), inspect, named]);
+    expect(out.answer.creators.map((c) => c.handle)).toEqual(["bea"]);
+    expect(out.answer.close).toEqual([]);
+  });
 });
 
 const inspect = () => [toolCall("i", "inspect_creator", { handle: "amber" })];
