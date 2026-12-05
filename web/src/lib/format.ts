@@ -27,9 +27,10 @@ export function formatFollowers(value: number | null): string {
   return value !== null && value < 10_000 ? WHOLE.format(value) : formatCount(value);
 }
 
-const COUNTRIES = new Intl.DisplayNames(["en"], { type: "region" });
+/** Short names ("UK", "US") keep the follower line on one row in the narrow watch sidebar header. */
+const COUNTRIES = new Intl.DisplayNames(["en"], { type: "region", style: "short" });
 
-/** A two-letter country code as the page names the country ("CA" is Canada). */
+/** A two-letter country code as the page names the country: "CA" is Canada, "GB" is UK. */
 export function formatCountry(code: string): string {
   try {
     return COUNTRIES.of(code) ?? code;

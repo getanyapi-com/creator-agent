@@ -20,6 +20,8 @@ const CONTROL =
 export function WatchHeader({ item, index, total, onStep, onClose, closeRef }: Props) {
   const { creator, video } = item;
   const handle = creator?.handle ?? video.creator;
+  const followers = creator === null ? "Not in the answer" : creator.followers === null ? "Followers unknown" : `${formatFollowers(creator.followers)} followers`;
+  const facts = creator !== null && creator.homeCountry !== null ? `${followers} · ${formatCountry(creator.homeCountry)}` : followers;
   return (
     <div className="flex h-14 shrink-0 items-center gap-2.5 pr-2 pl-4">
       <Avatar handle={handle} src={creator?.avatarUrl} size={32} />
@@ -31,9 +33,8 @@ export function WatchHeader({ item, index, total, onStep, onClose, closeRef }: P
             @{handle}
           </a>
         )}
-        <p className="truncate text-small text-fg-muted">
-          {creator === null ? "Not in the answer" : creator.followers === null ? "Followers unknown" : `${formatFollowers(creator.followers)} followers`}
-          {creator !== null && creator.homeCountry !== null && ` · ${formatCountry(creator.homeCountry)}`}
+        <p className="truncate text-small text-fg-muted" title={facts}>
+          {facts}
         </p>
       </div>
       <span className="shrink-0 font-mono text-mono text-fg-muted" aria-label={`Video ${index + 1} of ${total} on this page`}>

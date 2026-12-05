@@ -35,5 +35,6 @@ test("a creator's home country shows by name beside the follower count, on the t
   expect(creator.homeCountry).toBe("CA");
   expect(tile(creator)).toContain("· Canada");
   expect(header(creator)).toContain("followers · Canada");
+  expect(tile(firstCreator({ ...saved, creators: saved.creators.map((c, i) => (i === 0 ? { ...c, homeCountry: "GB" } : c)) }))).toContain("· UK");
   expect(header(firstCreator(saved))).not.toContain("· ");
 });
