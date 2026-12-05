@@ -61,6 +61,8 @@ export interface DisplayCreator {
   profileUrl: string;
   avatarUrl: string | null;
   followers: number | null;
+  /** Where the creator's account says they are based, a two-letter code; null when not known. Absent on runs saved before 2026-12-05. */
+  homeCountry?: string | null;
   usualViews: number | null;
   postsSampled: number;
   bestRecentViews: number | null;

@@ -70,6 +70,7 @@ function toCreator(c: DisplayCreator, ctx: Context): CreatorView {
     profileUrl: c.profileUrl,
     avatarUrl: ctx.media(`avatar-${c.handle}`),
     followers: c.followers,
+    homeCountry: c.homeCountry ?? null,
     usualViews: c.usualViews,
     postsSampled: c.postsSampled,
     postsPerWeek: c.postsPerWeek,

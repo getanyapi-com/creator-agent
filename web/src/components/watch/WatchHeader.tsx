@@ -1,6 +1,6 @@
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import type { RefObject } from "react";
-import { formatFollowers } from "@/lib/format";
+import { formatCountry, formatFollowers } from "@/lib/format";
 import { Avatar } from "@/components/Avatar";
 import type { WatchItem } from "./WatchContext";
 
@@ -33,6 +33,7 @@ export function WatchHeader({ item, index, total, onStep, onClose, closeRef }: P
         )}
         <p className="truncate text-small text-fg-muted">
           {creator === null ? "Not in the answer" : creator.followers === null ? "Followers unknown" : `${formatFollowers(creator.followers)} followers`}
+          {creator !== null && creator.homeCountry !== null && ` · ${formatCountry(creator.homeCountry)}`}
         </p>
       </div>
       <span className="shrink-0 font-mono text-mono text-fg-muted" aria-label={`Video ${index + 1} of ${total} on this page`}>

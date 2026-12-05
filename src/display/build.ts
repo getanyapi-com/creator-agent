@@ -94,6 +94,7 @@ function creator(b: Builder, c: AnswerCreator): DisplayCreator {
     profileUrl: c.profileUrl,
     avatarUrl: mediaLink(c.avatarUrl),
     followers: c.followers,
+    homeCountry: c.homeCountry ?? null,
     usualViews: c.usualViews,
     postsSampled: c.postsSampled,
     bestRecentViews: c.bestRecentViews,

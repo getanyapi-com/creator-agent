@@ -4,7 +4,7 @@ import { TikTokMark } from "@/components/TikTokMark";
 import { PlayGlyph } from "@/components/watch/PlayGlyph";
 import { WatchCover } from "@/components/watch/WatchCover";
 import type { CreatorView, SectionView } from "@/data/types";
-import { formatCount, formatFollowers, formatRatio } from "@/lib/format";
+import { formatCount, formatCountry, formatFollowers, formatRatio } from "@/lib/format";
 import type { RevealResult } from "@/lib/reveal";
 import { Avatar } from "@/components/Avatar";
 import { Cover } from "@/components/Cover";
@@ -90,6 +90,12 @@ export function CreatorTile({ creator, section, reveal, onReveal }: Props) {
           <span className="whitespace-nowrap">
             {creator.followers === null ? "Followers unknown" : `${formatFollowers(creator.followers)} followers`}
           </span>
+          {creator.homeCountry !== null && (
+            <>
+              {" "}
+              <span className="whitespace-nowrap">· {formatCountry(creator.homeCountry)}</span>
+            </>
+          )}
           {/* The space before the dot sits outside both pieces, so a narrow tile breaks the line there and nowhere else. */}
           {creator.usualViews !== null && (
             <>
