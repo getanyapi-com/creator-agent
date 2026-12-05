@@ -7,6 +7,10 @@ export interface MarkColors {
   pupil: string;
   line: string;
   iris: string;
+  /** The Camera mascot's body: the box under its two reel eyes. */
+  cameraBody: string;
+  /** The Camera mascot's lens, and the glass of the phone it watches. */
+  cameraLens: string;
 }
 
 /** Where the eyes look: x and y from -1 to 1, 0 0 straight ahead, a length of 1 as far as the pupils can go. */
@@ -27,4 +31,6 @@ export const PAGE_MARK_COLORS: MarkColors = {
   pupil: "var(--mark-pupil)",
   line: "var(--mark-line)",
   iris: "var(--mark-iris)",
+  cameraBody: "var(--mascot-camera-body)",
+  cameraLens: "var(--mascot-camera-lens)",
 };
