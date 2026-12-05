@@ -13,13 +13,16 @@ subscription.
 
 ## What it does
 
-- **Researches one question at a time.** Searches by keyword, opens creator profiles and their
-  recent posts, reads transcripts and watches videos when the caption does not settle it.
+- **Researches one question at a time.** Searches videos by keyword and accounts with their
+  follower counts, opens creator profiles and their recent posts, reads transcripts and watches
+  videos when the caption does not settle it.
 - **Shows its work while it runs.** Every search, creator, transcript and video appears as it
   happens, with the running cost against the question's limit and the time taken. A question
   takes about three minutes at the median; one that watches long videos can take about fourteen.
 - **Answers with proof.** Each creator comes with the video that shows they fit, and the answer
-  states which checks were applied (follower limits, topic, recency) and what was left out.
+  states which checks were applied (follower limits, topic, recency) and what was left out. Before
+  an answer is checked, the profile of every creator in it is read, so a follower limit is decided
+  on the creator's count wherever TikTok returns one.
 - **Asks back when the question is unclear**, instead of guessing and spending.
 - **Keeps free answers public.** Every finished free question becomes a thread anyone can read;
   the person who asked is never shown. A question paid from a connected wallet stays private.
@@ -165,7 +168,7 @@ address for everyone; its rows stay in the database.
 Every TikTok call this app makes goes through [AnyAPI](https://getanyapi.com). That is the point
 of giving it away: the cost of each step is printed beside the step.
 
-- One key reaches TikTok search, profiles, posts, transcripts and video files.
+- One key reaches TikTok video and account search, profiles, posts, transcripts and video files.
 - You pay per request in USD, from a wallet, with no plan and no minimum.
 - Every call returns its own price, which is what the cost meter on the page is made of.
 - A free trial key with starter credit and no card is a sign-up away at
