@@ -46,6 +46,12 @@
   --mark-iris: var(--accent-text);
   --mark-tile: var(--accent);
 
+  /* The raccoon mascot (src/brand/mascots/): grey fur, the dark bandit mask that frames the eyes, and
+     the pale fur of the brows and muzzle. Its eyes take --mark-sclera and --mark-pupil. */
+  --mascot-raccoon-fur: oklch(0.62 0.012 260);
+  --mascot-raccoon-mask: oklch(0.24 0.01 260);
+  --mascot-raccoon-pale: oklch(0.96 0.004 260);
+
   --radius-control: 10px;
   --radius-card: 14px;
   --motion: 150ms;
@@ -73,6 +79,11 @@
   /* An eyeball stays white in the dark; its outline turns light so the shape still has an edge. */
   --mark-sclera: oklch(0.97 0 0);
   --mark-pupil: oklch(0.17 0 0);
+
+  /* The raccoon's fur lifts a little off the dark page; the mask stays darker than the fur around it. */
+  --mascot-raccoon-fur: oklch(0.66 0.012 260);
+  --mascot-raccoon-mask: oklch(0.2 0.01 260);
+  --mascot-raccoon-pale: oklch(0.94 0.004 260);
 
   --dev-bg: oklch(0.3 0.05 85);
   --dev-border: oklch(0.38 0.06 85);
