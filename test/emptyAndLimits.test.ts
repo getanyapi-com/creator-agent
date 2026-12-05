@@ -40,8 +40,23 @@ describe("an answer with nothing left is a failure, said plainly (round 4, F5)",
     expect(display.steps.map((s) => s.label)).toContain("Wrote the answer");
   });
 
-  it("leaves an answer that keeps anything alone", async () => {
-    const model = new ScriptedModel([() => [search], () => [toolCall("f", "finish", { answer: "", videos: [{ video_id: "721" }] })]], 0.000001);
+  it("treats a last-turn finish that leaves nothing the page shows as empty, though a lone video is kept (2026-12-05)", async () => {
+    const research = () => [search, toolCall("i", "inspect_creator", { handle: "amber" })];
+    const finish = toolCall("f", "finish", { answer: "Amber glazes mugs.", creators: [], sections: [{ kind: "best", heading: "Best fit", reason: "Glazes mugs.", members: ["@amber"] }], videos: [{ video_id: "721" }] });
+    const model = new ScriptedModel([...Array.from({ length: 7 }, () => research), () => [finish]], 0.000001, verifierSaying("not shown", "not_shown"));
+    const profile = fakeAnyApi({
+      "tiktok.search_keyword": () => ({ videos: [searchRow("721", "amber", 340, "Glazing a pottery mug.")] }),
+      "tiktok.profile": (body) => ({ handle: body.handle, followers: 900, bio: "potter" }),
+    });
+    const run = await runAgent("Find pottery creators", { kind: "free" }, services(profile.make, model));
+    expect(model.requests).toHaveLength(8);
+    const display = toDisplay(run);
+    expect(display.finishedBy).toBe("unconfirmed");
+    expect(display.answer[0]?.text).toBe("The research finished, but nothing it found could be confirmed, so there is no answer to show.");
+  });
+
+  it("leaves an answer that keeps anything the page shows alone", async () => {
+    const model = new ScriptedModel([() => [search], () => [toolCall("f", "finish", { answer: "", sections: [{ kind: "pattern", heading: "Glaze reveals", reason: "", members: ["721"] }], videos: [{ video_id: "721" }] })]], 0.000001);
     const run = await runAgent("Find pottery creators", { kind: "free" }, services(api().make, model));
     expect(run.answer.finishedBy).toBe("model");
   });
