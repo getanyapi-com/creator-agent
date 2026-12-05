@@ -1,7 +1,8 @@
 import type { FetchFn } from "./anyapi.ts";
 import { ANYAPI_BASE_URL, ENDPOINTS, type Endpoint } from "./endpoints.ts";
 
-export type PriceTable = Record<Endpoint, number>;
+/** Each endpoint's price; null when an optional endpoint's lane or price is not published, so it is unavailable. */
+export type PriceTable = Record<Endpoint, number | null>;
 
 interface PublishedApi {
   lanes?: { source?: { id?: string }; pricing?: { maxUsd?: number } }[];
@@ -10,7 +11,8 @@ interface PublishedApi {
 /**
  * Reads each endpoint's published price for its pinned source and returns those prices: they are what each
  * call reserves, whatever the table says. Throws when the catalog does not answer for an endpoint or does not
- * publish its pinned source, because then a call's cost is unknown.
+ * publish its pinned source, because then a call's cost is unknown; for an optional endpoint it logs one line
+ * instead and prices it null, so only that endpoint is unavailable.
  */
 export async function readPublishedPrices(key: string, fetchFn: FetchFn = fetch): Promise<PriceTable> {
   const problems: string[] = [];
@@ -20,14 +22,18 @@ export async function readPublishedPrices(key: string, fetchFn: FetchFn = fetch)
     const res = await fetchFn(`${ANYAPI_BASE_URL}/v1/apis/${endpoint}`, {
       headers: { Authorization: `Bearer ${key}` },
     });
-    if (!res.ok) {
-      problems.push(`${endpoint}: catalog answered HTTP ${res.status}`);
+    const api = res.ok ? ((await res.json()) as PublishedApi) : null;
+    const published = api?.lanes?.find((l) => l.source?.id === source)?.pricing?.maxUsd;
+    if (typeof published === "number" && Number.isFinite(published)) {
+      prices[endpoint] = published;
       continue;
     }
-    const api = (await res.json()) as PublishedApi;
-    const published = api.lanes?.find((l) => l.source?.id === source)?.pricing?.maxUsd;
-    if (typeof published === "number") prices[endpoint] = published;
-    else problems.push(`${endpoint}: source ${source} is not published`);
+    const problem = api ? `${endpoint}: source ${source} is not published` : `${endpoint}: catalog answered HTTP ${res.status}`;
+    if (!ENDPOINTS[endpoint].optional) problems.push(problem);
+    else {
+      prices[endpoint] = null;
+      console.warn(`${problem}; it is unavailable this run`);
+    }
   }
   if (problems.length > 0) throw new Error(`Published prices could not be read:\n${problems.join("\n")}`);
   return prices;
