@@ -20,9 +20,12 @@ subscription.
   happens, with the running cost against the question's limit and the time taken. A question
   takes about three minutes at the median; one that watches long videos can take about fourteen.
 - **Answers with proof.** Each creator comes with the video that shows they fit, and the answer
-  states which checks were applied (follower limits, topic, recency) and what was left out. Before
-  an answer is checked, the profile of every creator in it is read, so a follower limit is decided
-  on the creator's count wherever TikTok returns one.
+  states which checks were applied (follower limits, topic, recency, country) and what was left out.
+  Before an answer is checked, the profile of every creator in it is read, so a follower limit is
+  decided on the creator's count wherever TikTok returns one, and so is the country the creator's
+  account says they are based in, shown beside their follower count. A country limit ("US
+  creators") means where the creator is based; only for a creator whose country is not known is it
+  decided on where the proof video was posted, and the answer says how many those are.
 - **Asks back when the question is unclear**, instead of guessing and spending.
 - **Keeps free answers public.** Every finished free question becomes a thread anyone can read;
   the person who asked is never shown. A question paid from a connected wallet stays private.
@@ -148,7 +151,7 @@ In Postgres:
 
 - **Each question**: its text, status, start and finish times, the account that asked (never
   shown to anyone), and whether its asker removed it.
-- **The full research record**: every search, profile, post list and transcript the agent read,
+- **The full research record**: every search, profile, home country, post list and transcript the agent read,
   including any contact detail a creator published in their own public bio. It never leaves the
   server.
 - **The answer and the steps** shown on the thread page.
@@ -168,7 +171,8 @@ address for everyone; its rows stay in the database.
 Every TikTok call this app makes goes through [AnyAPI](https://getanyapi.com). That is the point
 of giving it away: the cost of each step is printed beside the step.
 
-- One key reaches TikTok video and account search, profiles, posts, transcripts and video files.
+- One key reaches TikTok video and account search, profiles, where an account is based, posts,
+  transcripts and video files.
 - You pay per request in USD, from a wallet, with no plan and no minimum.
 - Every call returns its own price, which is what the cost meter on the page is made of.
 - A free trial key with starter credit and no card is a sign-up away at
