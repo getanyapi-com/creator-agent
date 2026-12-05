@@ -7,6 +7,8 @@ export interface MarkColors {
   pupil: string;
   line: string;
   iris: string;
+  /** The lit screen of the phone the Eyes mascot watches. */
+  eyesScreen: string;
 }
 
 /** Where the eyes look: x and y from -1 to 1, 0 0 straight ahead, a length of 1 as far as the pupils can go. */
@@ -27,4 +29,5 @@ export const PAGE_MARK_COLORS: MarkColors = {
   pupil: "var(--mark-pupil)",
   line: "var(--mark-line)",
   iris: "var(--mark-iris)",
+  eyesScreen: "var(--mascot-eyes-screen)",
 };

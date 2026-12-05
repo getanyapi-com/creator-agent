@@ -45,6 +45,8 @@
   --mark-line: var(--fg);
   --mark-iris: var(--accent-text);
   --mark-tile: var(--accent);
+  /* The Eyes mascot (src/brand/mascots/): the screen of the phone the two of them share. */
+  --mascot-eyes-screen: var(--accent);
 
   --radius-control: 10px;
   --radius-card: 14px;
@@ -73,6 +75,8 @@
   /* An eyeball stays white in the dark; its outline turns light so the shape still has an edge. */
   --mark-sclera: oklch(0.97 0 0);
   --mark-pupil: oklch(0.17 0 0);
+  /* Brighter than the dark accent, which goes dull inside the black phone and vanishes at 16 pixels. */
+  --mascot-eyes-screen: oklch(0.62 0.16 266);
 
   --dev-bg: oklch(0.3 0.05 85);
   --dev-border: oklch(0.38 0.06 85);
