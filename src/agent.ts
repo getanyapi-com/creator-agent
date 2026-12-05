@@ -11,7 +11,7 @@ import { callModel, type ChatResponse } from "./modelCall.ts";
 import { bytesBoundUsd, callBoundUsd, modelBoundUsd } from "./modelCost.ts";
 import { cleanUserText } from "./modelText.ts";
 import { budgetEndedSearch } from "./finish/budgetNote.ts";
-import { lastTurn, MAX_TURNS, NUDGE, progressNote, systemPrompt, userPrompt } from "./prompt.ts";
+import { FINISH_ONLY_FROM, lastTurn, MAX_TURNS, NUDGE, progressNote, systemPrompt, userPrompt } from "./prompt.ts";
 import { budgetStatus, checkFinish, closeSession, emit, fixQuestionChecks, openSession, sinceStart, type ProgressListener, type Services, type Session } from "./session.ts";
 import { canonicalCalls } from "./tools/canonical.ts";
 import { runTracedTool } from "./tools/traced.ts";
@@ -94,27 +94,28 @@ async function verifyAccepted(session: Session, args: FinishArgs): Promise<{ kep
 }
 
 /**
- * The last turn offers only finish at low reasoning effort: at full effort the finish call reasoned
- * until it ran out of tokens and wrote nothing (finish_reason length, q03, 2026-11-20).
+ * A finish-only turn offers only finish, required, at low reasoning effort: at full effort the finish
+ * call reasoned until it ran out of tokens and wrote nothing (finish_reason length, q03, 2026-11-20).
  */
-function requestFor(services: Services, messages: ChatMessage[], last: boolean): ChatRequest {
+function requestFor(services: Services, messages: ChatMessage[], finishOnly: boolean): ChatRequest {
   return {
     models: services.agentModels,
     messages,
-    tools: last ? [FINISH_TOOL] : RESEARCH_TOOLS,
+    tools: finishOnly ? [FINISH_TOOL] : RESEARCH_TOOLS,
     maxTokens: MODEL_MAX_TOKENS,
     timeoutMs: MODEL_TIMEOUT_MS,
-    ...(last ? { reasoningEffort: "low" as const } : {}),
+    ...(finishOnly ? { reasoningEffort: "low" as const, toolChoice: "required" as const } : {}),
   };
 }
 
 /** One model turn and its tools; returns why the run must stop, or null to go on. */
 async function runTurn(session: Session, messages: ChatMessage[], turn: number, state: FinishState): Promise<string | null> {
-  const last = turn === MAX_TURNS;
+  const finishOnly = turn >= FINISH_ONLY_FROM;
+  const terminal = turn === MAX_TURNS;
   const { budget } = session.ctx;
   const { modelPrices: prices, agentModels } = session.services;
-  if (last) messages.push({ role: "user", content: lastTurn(budgetEndedSearch(budget)) });
-  const request = requestFor(session.services, messages, last);
+  if (finishOnly) messages.push({ role: "user", content: lastTurn(budgetEndedSearch(budget)) });
+  const request = requestFor(session.services, messages, finishOnly);
   const startedMs = sinceStart(session);
   budget.setModelReserve(0);
   let res: ChatResponse;
@@ -149,7 +150,7 @@ async function runTurn(session: Session, messages: ChatMessage[], turn: number, 
   });
   for (const [i, call] of finishes.entries()) {
     const at = sinceStart(session);
-    const result = i === finishes.length - 1 ? await handleFinish(session, call, removedIn.get(call.id) ?? 0, last, state) : { ignored: "only the last finish counts" };
+    const result = i === finishes.length - 1 ? await handleFinish(session, call, removedIn.get(call.id) ?? 0, terminal, state) : { ignored: "only the last finish counts" };
     const done: TraceToolCall = { name: "finish", args: call.function.arguments, result, startedMs: at, ms: sinceStart(session) - at, costUsd: 0, fetched: [] };
     traced.push(done);
     emit(session, toolStep(done, () => null, () => null));

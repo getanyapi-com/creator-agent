@@ -3,7 +3,14 @@ import { checkLabel } from "./finish/checks.ts";
 import type { Intake } from "./intake/intake.ts";
 import { formatUsd } from "./money.ts";
 
-export const MAX_TURNS = 8;
+/** The owner's choice of turn limit (2026-12-05 brief, item 1), up from eight. */
+export const MAX_TURNS = 16;
+
+/**
+ * The first turn that offers only finish: the last two, so a finish rejected on the first of them is
+ * sent back and the terminal turn is its retry. A model that answers in plain text there gets no retry.
+ */
+export const FINISH_ONLY_FROM = MAX_TURNS - 1;
 
 export function systemPrompt(nowSec: number): string {
   const today = new Date(nowSec * 1000).toISOString().slice(0, 10);
@@ -60,7 +67,7 @@ export function lastTurn(budgetEnded: boolean): string {
   const why = budgetEnded
     ? "the budget has no room for more research"
     : "the turn limit ends the research here, not the budget: money is left, so if you say why the research stopped, say the turns ran out";
-  return `This is your last turn: ${why}. Call finish now with what you have.`;
+  return `The research ends here: ${why}. Call finish now with what you have.`;
 }
 
 export const NUDGE = "Call tools, or call finish.";
