@@ -24,7 +24,7 @@ interface FinishState {
   dropped: DroppedClaim[];
   /** True once a finish has been sent back to the model; the next one is accepted with its failed claims removed. */
   rejectedOnce: boolean;
-  /** The claims that passed in the finish that was rejected; used if the model cannot finish again. */
+  /** The claims that passed in the finish that was rejected; used if the model cannot finish again or its retry lists fewer creators. */
   fallback: { kept: FinishArgs; failures: DroppedClaim[] } | null;
 }
 
@@ -194,9 +194,12 @@ async function handleFinish(session: Session, parsed: FinishArgs, contactsRemove
     state.fallback = { kept: checked.kept, failures: [...failures, ...checked.notes] };
     return { accepted: false, failed_claims: failures, instruction: "Fix or remove these claims and call finish again." };
   }
-  const done = await verifyAccepted(session, checked.kept);
+  // A retry that lists fewer creators than the rejected finish's passing claims would leave the visitor with less (q04, 2026-12-05).
+  const earlier = state.fallback && checked.kept.creators.length < state.fallback.kept.creators.length ? state.fallback : null;
+  const done = await verifyAccepted(session, earlier?.kept ?? checked.kept);
   state.accepted = done.kept;
-  state.dropped = [...failures, ...checked.notes, ...done.notes];
+  state.dropped = earlier ? [...earlier.failures, ...done.notes] : [...failures, ...checked.notes, ...done.notes];
+  if (earlier) return { accepted: true, kept: "the claims that passed in the earlier finish, which listed more creators" };
   return failures.length ? { accepted: true, dropped_claims: failures } : { accepted: true };
 }
 

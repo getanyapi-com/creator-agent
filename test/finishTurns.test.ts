@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { runAgent } from "../src/agent.ts";
+import type { ToolCall } from "../src/llm.ts";
 import { FINISH_ONLY_FROM, MAX_TURNS } from "../src/prompt.ts";
-import { fakeAnyApi, ScriptedModel, searchRow, services, toolCall } from "./fakes.ts";
+import { fakeAnyApi, ScriptedModel, searchRow, services, toolCall, verifierSaying } from "./fakes.ts";
 
 const api = () => fakeAnyApi({ "tiktok.search_keyword": () => ({ videos: [searchRow("721", "amber", 340, "A ceramic mug being glazed.")], nextCursor: null }) });
 const search = () => [toolCall("s", "search_videos", { query: "ceramic mugs" })];
@@ -52,5 +53,41 @@ describe("the turn limit and the finish-only turns (2026-12-05 brief, items 1 an
     const out = await runAgent("Find pottery creators", { kind: "free" }, services(api().make, llm));
     expect(llm.requests).toHaveLength(16);
     expect(out.answer.directAnswer).toBe(FIXED);
+  });
+});
+
+describe("a retry never leaves the answer with fewer creators than the sent-back finish earned (q04, 2026-12-05)", () => {
+  const potters = () =>
+    fakeAnyApi({
+      "tiktok.search_keyword": () => ({ videos: [searchRow("11", "amber", 340, "Glazing a mug."), searchRow("12", "basil", 410, "Throwing a bowl."), searchRow("13", "cedar", 520, "Trimming a vase.")], nextCursor: null }),
+      "tiktok.profile": (body) => ({ handle: body.handle, followers: 900, bio: "potter" }),
+    });
+  const listed = (answer: string, creators: [string, string][]) => () => [
+    toolCall("f", "finish", { answer, creators: creators.map(([handle, proof]) => ({ handle, proof_video_id: proof, criteria: [] })) }),
+  ];
+  const three: [string, string][] = [["amber", "11"], ["basil", "12"], ["cedar", "13"]];
+  const run = (first: () => ToolCall[], retry: () => ToolCall[]) =>
+    runAgent("Find pottery creators", { kind: "free" }, services(potters().make, new ScriptedModel([search, first, retry], 0.0002, verifierSaying("supported"))));
+
+  it("builds the answer from the sent-back finish's passing claims when the retry lists fewer creators", async () => {
+    const out = await run(listed("Six potters fit.", three), listed("Potters fit.", [["dorian", "[removed]"]]));
+    expect(out.answer.finishedBy).toBe("model");
+    expect(out.answer.creators.map((c) => c.handle)).toEqual(["amber", "basil", "cedar"]);
+    expect(out.answer.droppedClaims.map((d) => d.reason).join(" ")).toContain("figures Six");
+    expect(out.answer.droppedClaims.some((d) => d.claim === "@dorian")).toBe(false);
+  });
+
+  it("keeps a retry that lists as many creators", async () => {
+    const out = await run(listed("Six potters fit.", three), listed("These potters fit.", three));
+    expect(out.answer.creators.map((c) => c.handle)).toEqual(["amber", "basil", "cedar"]);
+    expect(out.answer.directAnswer).toBe("These potters fit.");
+    expect(out.answer.droppedClaims).toEqual([]);
+  });
+
+  it("keeps the retry of an answer that is patterns and no creators", async () => {
+    const patterns = (pattern: string) => () => [toolCall("f", "finish", { answer: "Making videos lead.", patterns: [{ pattern, video_ids: ["11", "12"] }] })];
+    const out = await run(patterns("Six making videos lead."), patterns("Making videos lead the topic."));
+    expect(out.answer.creators).toEqual([]);
+    expect(out.answer.patterns.map((p) => p.pattern)).toEqual(["Making videos lead the topic."]);
   });
 });
