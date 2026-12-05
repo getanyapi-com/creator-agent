@@ -15,6 +15,10 @@ export interface MarkColors {
   /** Cat's fur and the screen of the phone it watches. */
   catFur: string;
   catScreen: string;
+  /** The Camera mascot's body: the box under its two reel eyes. */
+  cameraBody: string;
+  /** The Camera mascot's lens, and the glass of the phone it watches. */
+  cameraLens: string;
 }
 
 /** Where the eyes look: x and y from -1 to 1, 0 0 straight ahead, a length of 1 as far as the pupils can go. */
@@ -41,4 +45,6 @@ export const PAGE_MARK_COLORS: MarkColors = {
   mascotRaccoonPale: "var(--mascot-raccoon-pale)",
   catFur: "var(--mascot-cat-fur)",
   catScreen: "var(--mascot-cat-screen)",
+  cameraBody: "var(--mascot-camera-body)",
+  cameraLens: "var(--mascot-camera-lens)",
 };
