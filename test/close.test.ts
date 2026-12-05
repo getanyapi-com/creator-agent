@@ -203,7 +203,7 @@ describe("close creators in a run (rules 3 and 4, and the empty-answer rule)", (
     expect(firstFinish(out)).toEqual({ accepted: true });
     expect(out.answer.finishedBy).toBe("model");
     expect(display.close?.map((c) => c.handle)).toEqual(["big"]);
-    expect(display.answer).toEqual([]);
+    expect(display.answer).toEqual([{ label: "fact", text: "No creator met every limit the question set; 1 creator close to them is below." }]);
   });
 
   it("drops a close nomination that held a contact detail, notes it privately, and still accepts the finish with none of it shown", async () => {

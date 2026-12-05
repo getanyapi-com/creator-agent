@@ -168,6 +168,20 @@ describe("validateFinish", () => {
     expect(failures.map((f) => f.reason)).toEqual([expect.stringContaining("@madeup.person, @bob are not in the evidence")]);
     expect(kept.answer).toBe("Try @ann.");
   });
+
+  it("rejects a finish whose sections name creators it never lists in creators (a6, 2026-12-05)", () => {
+    const { store } = storeWithCreator();
+    const sections = [
+      { kind: "best", heading: "Best fit", reason: "Reviews a whisk.", members: ["@ann"] },
+      { kind: "group", heading: "Blenders", reason: "Reviews a blender.", members: ["@bob"] },
+      { kind: "pattern", heading: "Hooks", reason: "Both open on the product.", members: ["100", "200"] },
+    ];
+    const { failures } = validateFinish(store, parseFinish({ answer: "Small creators review whisks.", creators: [], sections }), run);
+    expect(failures.map((f) => f.claim)).toEqual(["section 1 @ann", "section 2 @bob"]);
+    expect(failures[0]?.reason).toContain("list it in creators");
+    const listed = parseFinish({ answer: "Small creators review whisks.", creators: [{ handle: "ann", proof_video_id: "100", criteria: [] }], sections: sections.slice(0, 1) });
+    expect(validateFinish(store, listed, run).failures).toEqual([]);
+  });
 });
 
 describe("renderAnswer", () => {

@@ -35,6 +35,7 @@ export function validateFinish(store: EvidenceStore, args: FinishArgs, run: RunF
     return false;
   };
   args.checkProblems.forEach((p) => fail("checks", p));
+  unlistedSectionMembers(args, fail);
   const seen = new Set<string>();
   const creators = args.creators
     .filter((c) => checkCreator(store, c, seen, fail))
@@ -103,6 +104,20 @@ function withoutCreatorList(answer: string, handles: string[], fail: Fail): stri
   const names = (s: string): number => handles.filter((h) => new RegExp(`@${h.replace(/\./g, "\\.")}(?!\\w|\\.\\w)`, "i").test(s)).length;
   const kept = splitSentences(answer).filter((s) => names(s) < 2 || fail(`answer sentence "${s}"`, "it lists creators; the sections show them, so the answer is a summary"));
   return kept.join(" ");
+}
+
+/**
+ * A best or group section names creators the finish lists in `creators`; one it never lists there
+ * would vanish from the answer, which once left it with no creator and no text (a6, 2026-12-05).
+ */
+function unlistedSectionMembers(args: FinishArgs, fail: Fail): void {
+  const listed = new Set(args.creators.map((c) => c.handle));
+  args.sections.forEach((s, i) => {
+    if (s.kind === "pattern") return;
+    for (const h of s.members.map((m) => m.replace(/^@/, "").toLowerCase()).filter((m) => !listed.has(m))) {
+      fail(`section ${i + 1} @${h}`, "this creator is in a section but not in creators; list it in creators with its proof video, or remove it from the section");
+    }
+  });
 }
 
 function checkCreator(store: EvidenceStore, c: FinishCreator, seen: Set<string>, fail: Fail): boolean {
