@@ -8,7 +8,7 @@ function escape(value: string): string {
 }
 
 /** SVG's own camelCase attribute names, which stay as they are. */
-const SVG_CAMEL_CASE = new Set(["viewBox"]);
+const SVG_CAMEL_CASE = new Set(["viewBox", "pathLength"]);
 
 /** strokeWidth to stroke-width: React's camelCase SVG attribute names as SVG writes them. */
 function attributeName(prop: string): string {

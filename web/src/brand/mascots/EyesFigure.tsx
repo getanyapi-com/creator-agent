@@ -1,4 +1,4 @@
-import type { MarkProps } from "../mark";
+import type { EyesColors } from "./eyesColors";
 
 /** The figure's own canvas: the two of them side by side and the phone they hold up between them. */
 export const EYES_FIGURE_VIEWBOX = "10 8 164 180";
@@ -10,7 +10,7 @@ const SMALL = { cx: 132, cy: 86, r: 30 };
 const PHONE = { x: 80, y: 106, w: 42, h: 72 };
 
 /** A pupil with the phone's screen caught in it as a small upright catchlight. */
-function pupil(cx: number, cy: number, r: number, colors: MarkProps["colors"]) {
+function pupil(cx: number, cy: number, r: number, colors: EyesColors) {
   return (
     <>
       <circle cx={cx} cy={cy} r={r} fill={colors.pupil} />
@@ -23,7 +23,7 @@ function pupil(cx: number, cy: number, r: number, colors: MarkProps["colors"]) {
  * Eyes, the whole character: two eyeballs, a big one under a flat, settled brow and a small one with a brow raised,
  * pressed together and holding one phone between them, both watching the reel on it.
  */
-export function EyesFigure({ colors }: MarkProps) {
+export function EyesFigure({ colors }: { colors: EyesColors }) {
   const brow = { fill: "none", stroke: colors.line, strokeWidth: 7, strokeLinecap: "round" as const };
   return (
     <>
@@ -36,7 +36,7 @@ export function EyesFigure({ colors }: MarkProps) {
       {pupil(127, 97, 14, colors)}
       <g transform={`rotate(5 ${PHONE.x + PHONE.w / 2} ${PHONE.y + PHONE.h / 2})`}>
         <rect x={PHONE.x} y={PHONE.y} width={PHONE.w} height={PHONE.h} rx={8} fill={colors.pupil} stroke={colors.line} strokeWidth={LINE} />
-        <rect x={PHONE.x + 4} y={PHONE.y + 5} width={PHONE.w - 8} height={PHONE.h - 10} rx={4} fill={colors.eyesScreen} />
+        <rect x={PHONE.x + 4} y={PHONE.y + 5} width={PHONE.w - 8} height={PHONE.h - 10} rx={4} fill={colors.screen} />
         {[0, 1, 2].map((i) => (
           <circle key={i} cx={PHONE.x + PHONE.w - 10} cy={PHONE.y + 30 + i * 9} r={2.4} fill={colors.sclera} />
         ))}

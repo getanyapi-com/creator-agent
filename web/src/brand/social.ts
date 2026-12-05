@@ -4,4 +4,4 @@ import { PRODUCT_NAME_WITH_PROVIDER, PROMISE } from "@/lib/brand";
 export const SOCIAL_SIZE = { width: 2400, height: 1260 };
 
 /** What the social preview shows, for people who cannot see it. */
-export const SOCIAL_ALT = `${PRODUCT_NAME_WITH_PROVIDER}: a large pair of eyes beside the line "${PROMISE}"`;
+export const SOCIAL_ALT = `${PRODUCT_NAME_WITH_PROVIDER}: a mascot watching a reel on a phone, beside the line "${PROMISE}"`;

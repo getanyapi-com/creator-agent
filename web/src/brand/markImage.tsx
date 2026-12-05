@@ -1,38 +1,20 @@
 import { DEV_TOOLS } from "@/dev/devTools";
 import { DEFAULT_LOGO, logoById, type Logo } from "./logos";
-import { MARK_VIEWBOX, type MarkColors } from "./mark";
+import { MARK_VIEWBOX } from "./mark";
+import type { Paint } from "./mascot";
 import { svgMarkup } from "./svgMarkup";
 import { readLightColors } from "./tokenColors";
 
-/** The colours a drawn image uses: the mark's own tokens and the tile it sits on, from the light theme. */
-export interface ImageColors extends MarkColors {
-  tile: string;
-  bg: string;
-  fg: string;
-  fgMuted: string;
-  accentSoft: string;
-}
+/** The page's own tokens a drawn image sets around the mascot: its tile, and the social preview's page and text. */
+const FRAME_TOKENS = ["mark-tile", "bg", "fg", "fg-muted", "accent-soft"] as const;
 
-export async function imageColors(): Promise<ImageColors> {
-  const c = await readLightColors(["mark-sclera", "mark-pupil", "mark-line", "mark-iris", "mascot-eyes-screen", "mark-tile", "bg", "fg", "fg-muted", "accent-soft", "mascot-raccoon-fur", "mascot-raccoon-mask", "mascot-raccoon-pale", "mascot-cat-fur", "mascot-cat-screen", "mascot-camera-body", "mascot-camera-lens"]);
-  return {
-    sclera: c["mark-sclera"],
-    pupil: c["mark-pupil"],
-    line: c["mark-line"],
-    iris: c["mark-iris"],
-    eyesScreen: c["mascot-eyes-screen"],
-    mascotRaccoonFur: c["mascot-raccoon-fur"],
-    mascotRaccoonMask: c["mascot-raccoon-mask"],
-    mascotRaccoonPale: c["mascot-raccoon-pale"],
-    catFur: c["mascot-cat-fur"],
-    catScreen: c["mascot-cat-screen"],
-    cameraBody: c["mascot-camera-body"],
-    cameraLens: c["mascot-camera-lens"],
-    tile: c["mark-tile"],
-    bg: c.bg,
-    fg: c.fg,
-    fgMuted: c["fg-muted"],
-    accentSoft: c["accent-soft"],
+/** The light theme's colours for `logo` and its frame, as literal hex: the paint for an image drawn on the server. */
+export async function imagePaint(logo: Logo): Promise<Paint> {
+  const hex: Record<string, string> = await readLightColors([...new Set([...logo.tokens, ...FRAME_TOKENS])]);
+  return (token) => {
+    const value = hex[token];
+    if (value === undefined) throw new Error(`--${token} was not read for the ${logo.name} image`);
+    return value;
   };
 }
 
@@ -41,30 +23,27 @@ export function requestedLogo(request: Request): Logo {
   return DEV_TOOLS ? logoById(new URL(request.url).searchParams.get("logo")) : DEFAULT_LOGO;
 }
 
-/** The mark on its own, as an SVG document `size` pixels square. */
-export function markSvg(logo: Logo, colors: MarkColors, size: number): string {
-  const { Mark } = logo;
+/** The whole mascot as an SVG document `width` by `height` pixels, the drawing centred in it at its own proportions. */
+export function figureSvg(logo: Logo, paint: Paint, width: number, height: number): string {
   return svgMarkup(
-    <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox={MARK_VIEWBOX}>
-      <Mark colors={colors} />
+    <svg xmlns="http://www.w3.org/2000/svg" width={width} height={height} viewBox={logo.figureViewBox}>
+      {logo.figure(paint)}
     </svg>,
   );
 }
 
 /**
- * The mark on the app's blue tile, as an SVG document `size` pixels square: the browser tab and the home screen
- * icon. The tile's corner and the mark's inset are drawn on the mark's 32-unit square. `rounded` false fills the
- * square to its corners, for a home screen, which rounds an icon itself and shows a transparent corner as black.
+ * The mascot's face on the app's blue tile, as an SVG document `size` pixels square: the browser tab and the home
+ * screen icon. The tile's corner and the face's inset are drawn on the face's 32-unit square. `rounded` false fills
+ * the square to its corners, for a home screen, which rounds an icon itself and shows a transparent corner as black.
  */
-export function tileSvg(logo: Logo, colors: ImageColors, size: number, rounded: boolean): string {
-  const { Mark } = logo;
+export function tileSvg(logo: Logo, paint: Paint, size: number, rounded: boolean): string {
+  // On the tile the mark's outline takes the white of the eye: a dark edge on blue is mud at 16 pixels.
+  const onTile: Paint = (token) => paint(token === "mark-line" ? "mark-sclera" : token);
   return svgMarkup(
     <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox={MARK_VIEWBOX}>
-      <rect width={32} height={32} rx={rounded ? 7 : 0} fill={colors.tile} />
-      {/* On the tile the outline takes the white of the eye: a dark edge on blue is mud at 16 pixels. */}
-      <g transform="translate(16 16) scale(0.86) translate(-16 -16)">
-        <Mark colors={{ ...colors, line: colors.sclera }} />
-      </g>
+      <rect width={32} height={32} rx={rounded ? 7 : 0} fill={paint("mark-tile")} />
+      <g transform="translate(16 16) scale(0.86) translate(-16 -16)">{logo.face(onTile)}</g>
     </svg>,
   );
 }

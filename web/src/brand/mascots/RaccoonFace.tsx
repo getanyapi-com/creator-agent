@@ -1,4 +1,5 @@
-import type { Gaze, MarkProps } from "../mark";
+import type { Gaze } from "../mark";
+import type { RaccoonColors } from "./raccoonColors";
 
 const EYE_XS = [10, 22];
 const EYE_Y = 16.5;
@@ -20,26 +21,26 @@ const MASK =
  * The raccoon's face: grey head and ears, pale brows and muzzle, the dark mask with two wide white eyes in it.
  * The masked eyes are the logo; everything else is there so they read as a raccoon's.
  */
-export function RaccoonFace({ colors, gaze = RESTING_GAZE }: MarkProps) {
+export function RaccoonFace({ colors, gaze = RESTING_GAZE }: { colors: RaccoonColors; gaze?: Gaze }) {
   return (
     <>
       {EYE_XS.map((cx) => (
         <g key={`ear${cx}`}>
-          <circle cx={cx < 16 ? 7.4 : 24.6} cy={7.6} r={4.4} fill={colors.mascotRaccoonFur} />
-          <circle cx={cx < 16 ? 7.6 : 24.4} cy={7.9} r={2.2} fill={colors.mascotRaccoonMask} />
+          <circle cx={cx < 16 ? 7.4 : 24.6} cy={7.6} r={4.4} fill={colors.fur} />
+          <circle cx={cx < 16 ? 7.6 : 24.4} cy={7.9} r={2.2} fill={colors.mask} />
         </g>
       ))}
-      <path d={HEAD} fill={colors.mascotRaccoonFur} />
-      <ellipse cx={16} cy={11.4} rx={8.6} ry={3.2} fill={colors.mascotRaccoonPale} />
-      <ellipse cx={16} cy={24.2} rx={6.4} ry={4.4} fill={colors.mascotRaccoonPale} />
-      <path d={MASK} fill={colors.mascotRaccoonMask} />
+      <path d={HEAD} fill={colors.fur} />
+      <ellipse cx={16} cy={11.4} rx={8.6} ry={3.2} fill={colors.pale} />
+      <ellipse cx={16} cy={24.2} rx={6.4} ry={4.4} fill={colors.pale} />
+      <path d={MASK} fill={colors.mask} />
       {EYE_XS.map((cx) => (
         <g key={`eye${cx}`}>
           <circle cx={cx} cy={EYE_Y} r={EYE_R} fill={colors.sclera} />
           <circle cx={cx + gaze.x * REACH} cy={EYE_Y + gaze.y * REACH} r={PUPIL_R} fill={colors.pupil} />
         </g>
       ))}
-      <ellipse cx={16} cy={22.6} rx={2.3} ry={1.6} fill={colors.mascotRaccoonMask} />
+      <ellipse cx={16} cy={22.6} rx={2.3} ry={1.6} fill={colors.mask} />
     </>
   );
 }

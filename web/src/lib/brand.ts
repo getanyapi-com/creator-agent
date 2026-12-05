@@ -1,5 +1,5 @@
 /** The product name, the one place it is written. Always lowercase, including at the start of a sentence. */
-export const PRODUCT_NAME = "spotter";
+export const PRODUCT_NAME = "iwatchreels";
 
 /** The credit to the data provider that follows the name in the header, the page title and the social preview, as lurk's does. */
 export const PROVIDER_CREDIT = "by AnyAPI";

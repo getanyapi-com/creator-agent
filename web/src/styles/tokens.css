@@ -38,13 +38,15 @@
   --dev-active: oklch(0.3 0.05 80);
   --dev-active-fg: oklch(0.97 0.04 95);
 
-  /* The logo, a pair of eyeballs (src/brand/). The tab icon, app icon and social preview are images
-     drawn on the server, which reads these light values from this file (src/brand/tokenColors.ts). */
+  /* The eyes, outline, screen and tile the mascots share (src/brand/mascots/). The tab icon, app icon and
+     social preview are images drawn on the server, which reads these light values from this file
+     (src/brand/tokenColors.ts). */
   --mark-sclera: oklch(1 0 0);
   --mark-pupil: oklch(0.145 0 0);
   --mark-line: var(--fg);
   --mark-iris: var(--accent-text);
   --mark-tile: var(--accent);
+
   /* The Eyes mascot (src/brand/mascots/): the screen of the phone the two of them share. */
   --mascot-eyes-screen: var(--accent);
 
@@ -104,6 +106,7 @@
   /* An eyeball stays white in the dark; its outline turns light so the shape still has an edge. */
   --mark-sclera: oklch(0.97 0 0);
   --mark-pupil: oklch(0.17 0 0);
+
   /* Brighter than the dark accent, which goes dull inside the black phone and vanishes at 16 pixels. */
   --mascot-eyes-screen: oklch(0.62 0.16 266);
 
@@ -124,6 +127,7 @@
   --mascot-potato-couch: oklch(0.36 0.06 268);
 
   --mascot-cat-fur: oklch(0.72 0.12 60);
+
   --mascot-camera-body: oklch(0.58 0.14 266);
   --mascot-camera-lens: oklch(0.16 0.02 264);
 
