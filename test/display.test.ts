@@ -106,6 +106,15 @@ describe("the contact gate (round 4, A2)", () => {
     expect(clean("model", "Write to @its.shiny on the studio inbox.")).toBe("Write to [removed].");
   });
 
+  it("keeps a held handle when the scan's span adds only punctuation or spaces around its mention", () => {
+    const text = "The strongest is @amber, whose mug glazes well.";
+    const clean = (removed: string[], t = text) => gateCleaner({ path: "model", reason: null, removed, call: null }, new Set(["amber"]))("model", t);
+    expect(clean(["@amber,"])).toBe(text);
+    expect(clean(["(@amber)"], "The strongest (@amber) glazes well.")).toBe("The strongest (@amber) glazes well.");
+    expect(clean(["@amber, 555"], "Call @amber, 555 after noon.")).toBe("Call [removed] after noon.");
+    expect(clean(["@amber, whose"])).toBe("The strongest is [removed] mug glazes well.");
+  });
+
   it("replaces every span the scan finds, in every string that holds it", async () => {
     const { display, model } = await run(gateFinding(["glazes"]));
     expect(model.gateRequests).toHaveLength(1);

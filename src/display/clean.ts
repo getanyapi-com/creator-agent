@@ -34,16 +34,23 @@ export function onceEach(handles: ReadonlySet<string>): (raw: string) => string 
 
 const escape = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+const ONLY_PUNCTUATION = /^[\s\p{P}]*$/u;
+
 /**
- * Replaces every span the scan found, wherever it occurs, longest first, except where it lies wholly
- * inside a mention of a handle the run holds: the scan once named "@handle" of the answer's own
- * creator and the answer read "[removed]" (a2, 2026-12-05). A span reaching past the mention goes.
+ * Replaces every span the scan found, wherever it occurs, longest first, except where it is a mention
+ * of a handle the run holds with only punctuation or spaces beside it: the scan once named "@handle"
+ * (and later "@handle,") of the answer's own creator and the answer read "[removed]" (a2,
+ * 2026-12-05). A span carrying anything else, such as an address beside the handle, goes whole.
  */
 function removeSpans(text: string, spans: string[], handles: ReadonlySet<string>): string {
   return [...spans].sort((a, b) => b.length - a.length).reduce((t, span) => {
     const mentions = [...t.matchAll(MENTION)].filter((m) => handles.has((m[1] ?? "").toLowerCase())).map((m) => [m.index, m.index + m[0].length] as const);
-    const inMention = (at: number, length: number): boolean => mentions.some(([start, end]) => at >= start && at + length <= end);
-    return t.replace(new RegExp(escape(span), "gi"), (match: string, at: number) => (inMention(at, match.length) ? match : CONTACT_PLACEHOLDER));
+    const onlyMention = (at: number, length: number): boolean => {
+      const inside = mentions.filter(([start, end]) => start < at + length && end > at);
+      const rest = inside.reduceRight((s, [start, end]) => s.slice(0, Math.max(0, start - at)) + s.slice(Math.max(0, end - at)), t.slice(at, at + length));
+      return inside.length > 0 && ONLY_PUNCTUATION.test(rest);
+    };
+    return t.replace(new RegExp(escape(span), "gi"), (match: string, at: number) => (onlyMention(at, match.length) ? match : CONTACT_PLACEHOLDER));
   }, text);
 }
 
