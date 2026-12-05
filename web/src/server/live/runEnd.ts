@@ -1,5 +1,5 @@
 import { DrizzleQueryError } from "drizzle-orm";
-import { stripContacts } from "../../../../src/contacts.ts";
+import { normalizeText, stripContacts } from "../../../../src/contacts.ts";
 import { db } from "@/db";
 import { writeSpend, type SpendRow } from "./houseSpend";
 import type { ModelFailure } from "./modelFailures";
@@ -36,15 +36,26 @@ function scrubbed(text: string): string {
 }
 
 /**
+ * True when the text holds anything that reads as other characters once decoded: an HTML entity, a full-width or
+ * invisible character, or a backslash escape. Removing secrets and contacts from such text does not hold, since the
+ * patterns run on one reading and a reader can take another.
+ */
+function encoded(text: string): boolean {
+  return text.includes("\\") || normalizeText(text) !== text;
+}
+
+/**
  * Logs on the server why a run failed with an exception, by run id: the error's message with every configured
  * secret and every contact detail removed, since a message can quote what it failed on (a JSON parse error quotes
- * the text, a refused header its value), and its stack frames, which name only code.
+ * the text, a refused header its value), or no message at all when it holds encoded text; and its stack frames,
+ * which name only code.
  */
 export function logRunFailure(runId: string, err: unknown): void {
   if (err instanceof Error) {
     const head = String(err);
     const frames = err.stack?.startsWith(head) ? err.stack.slice(head.length) : "";
-    console.error(`live run ${runId} failed: ${scrubbed(head)}${withoutSecrets(frames)}`);
+    const shown = encoded(head) ? "an error whose text is withheld: it holds encoded characters" : scrubbed(head);
+    console.error(`live run ${runId} failed: ${shown}${withoutSecrets(frames)}`);
   } else {
     console.error(`live run ${runId} failed: a thrown ${typeof err}, not an Error`);
   }
@@ -52,10 +63,11 @@ export function logRunFailure(runId: string, err: unknown): void {
 
 /**
  * Logs on the server why a run ended without one paid call, by run id, on one line: each model call that failed,
- * with its model, the core's reason and the service's answer, scrubbed since that answer is outside text.
+ * with its model and its status and error code, or the kind of failure when nothing answered. The service's answer
+ * is never logged: it is outside text, and removing secrets and contacts from an encoded string does not hold.
  */
 export function logNotStarted(runId: string, failures: ModelFailure[]): void {
-  const each = failures.map((f) => `${scrubbed(f.model)}: ${scrubbed(f.reason)}${f.body === "" ? "" : ` ${JSON.stringify(scrubbed(f.body))}`}`);
+  const each = failures.map((f) => `${scrubbed(f.model)}: ${scrubbed(f.reason)}`);
   console.error(`live run ${runId} could not start: ${each.length === 0 ? "no model call failed" : each.join("; ")}`);
 }
 

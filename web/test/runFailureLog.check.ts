@@ -55,3 +55,16 @@ test("a run whose error quotes a configured secret logs the line without it, and
   expect(all).not.toContain("second-line");
   expect(all).not.toContain(modelKey);
 });
+
+test("an error that quotes an encoded answer logs neither the phone number, the address nor the configured key", async () => {
+  const modelKey = "fake-model-key-for-review";
+  vi.stubEnv("SURPLUS_API_KEY", modelKey);
+  const escaped = JSON.stringify({ error: { message: "Account contact:\n2125550199\nowner@example.com" } });
+  const entities = `Key ${modelKey.replaceAll("-", "&#45;")} (owner&#64;example.com)`;
+  for (const message of [escaped, entities]) {
+    const { id, lines } = await failingRun(new SyntaxError(message));
+    const line = lines.find((l) => l.startsWith(`live run ${id} failed: `));
+    expect(line).toMatch(/^live run \S+ failed: an error whose text is withheld: it holds encoded characters\n\s+at /);
+    for (const piece of ["2125550199", "owner@example.com", "owner&#64;", modelKey, "review"]) expect(lines.join("\n")).not.toContain(piece);
+  }
+});
