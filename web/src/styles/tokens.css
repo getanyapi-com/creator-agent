@@ -60,6 +60,14 @@
   --mascot-raccoon-mask: oklch(0.24 0.01 260);
   --mascot-raccoon-pale: oklch(0.96 0.004 260);
 
+  /* Mascot "Potato", a couch potato watching reels (src/brand/mascots/). Skin and its outline stay a
+     potato in either theme; the phone is always dark and its screen glows light. */
+  --mascot-potato-skin: oklch(0.82 0.085 78);
+  --mascot-potato-line: oklch(0.36 0.06 55);
+  --mascot-potato-phone: oklch(0.2 0 0);
+  --mascot-potato-screen: oklch(0.9 0.07 245);
+  --mascot-potato-couch: var(--accent-line);
+
   --radius-control: 10px;
   --radius-card: 14px;
   --motion: 150ms;
@@ -99,6 +107,12 @@
   --mascot-raccoon-fur: oklch(0.66 0.012 260);
   --mascot-raccoon-mask: oklch(0.2 0.01 260);
   --mascot-raccoon-pale: oklch(0.94 0.004 260);
+
+  --mascot-potato-skin: oklch(0.78 0.085 78);
+  --mascot-potato-line: oklch(0.32 0.05 55);
+  --mascot-potato-phone: oklch(0.14 0 0);
+  --mascot-potato-screen: oklch(0.86 0.08 245);
+  --mascot-potato-couch: oklch(0.36 0.06 268);
 
   --dev-bg: oklch(0.3 0.05 85);
   --dev-border: oklch(0.38 0.06 85);
