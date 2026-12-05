@@ -16,16 +16,18 @@ export const NONE_EXCLUDED: Excluded = { count: 0, byCheck: [] };
  * is removed and counted; one who contradicts an assumed check stays, shown as contradicted. Unknown
  * stays unknown and stays in. Each creator's checked criteria are written by the code after its own.
  * `oneMiss` lists the removed creators who contradict exactly one check from the question: the agent
- * named them as fits, so they are nominated as close matches.
+ * named them as fits, so they are nominated as close matches. `removed` names every removed creator
+ * with the question's checks it contradicts.
  */
 export function applyChecks(
   store: EvidenceStore,
   creators: FinishCreator[],
   checks: Check[],
   nowSec: number,
-): { creators: FinishCreator[]; excluded: Excluded; oneMiss: FinishCreator[] } {
+): { creators: FinishCreator[]; excluded: Excluded; oneMiss: FinishCreator[]; removed: { handle: string; failed: Check[] }[] } {
   const kept: FinishCreator[] = [];
   const oneMiss: FinishCreator[] = [];
+  const removed: { handle: string; failed: Check[] }[] = [];
   const counts = new Map<Check, number>();
   let count = 0;
   for (const c of creators) {
@@ -34,6 +36,7 @@ export function applyChecks(
     if (failed.length) {
       count += 1;
       if (failed.length === 1) oneMiss.push(c);
+      removed.push({ handle: c.handle, failed: failed.map((d) => d.check) });
       failed.forEach((d) => counts.set(d.check, (counts.get(d.check) ?? 0) + 1));
       continue;
     }
@@ -41,5 +44,5 @@ export function applyChecks(
     kept.push({ ...c, criteria: [...c.criteria, ...coded] });
   }
   const byCheck = checks.filter((c) => counts.has(c)).map((c) => ({ check: checkLabel(c), count: counts.get(c) ?? 0 }));
-  return { creators: kept, excluded: { count, byCheck }, oneMiss };
+  return { creators: kept, excluded: { count, byCheck }, oneMiss, removed };
 }

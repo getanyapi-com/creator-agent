@@ -5,6 +5,7 @@ import { CHECK_KINDS, CHECK_SOURCES } from "../finish/checks.ts";
 import { DAYS, SORTS } from "./args.ts";
 
 const SEARCH_USD = usd(ENDPOINTS["tiktok.search_keyword"].priceUsd);
+const ACCOUNTS_USD = usd(ENDPOINTS["tiktok.search_users"].priceUsd);
 const CREATOR_USD = usd(INSPECT_CREATOR_USD);
 const TRANSCRIPT_USD = usd(ENDPOINTS["tiktok.video_transcript"].priceUsd);
 const WATCH_USD = usd(ENDPOINTS["tiktok.video_download"].priceUsd);
@@ -128,6 +129,12 @@ export const RESEARCH_TOOLS: ToolSpec[] = [
       days: { type: "integer", enum: [...DAYS], description: "Only videos posted in the last N days; 0 means any time." },
       checks: toolChecks,
     },
+    ["query"],
+  ),
+  tool(
+    "search_accounts",
+    `One page of TikTok accounts for a phrase, each with its follower count, number of videos, whether it is verified, its bio and a country hint. Asking the same search again returns its next page. Costs ${ACCOUNTS_USD}. The rows are hints for choosing whom to inspect, not evidence: a creator is listed only after inspect_creator and a video of theirs.`,
+    { query: { type: "string" } },
     ["query"],
   ),
   tool(

@@ -1,3 +1,4 @@
+import { LOOK_UP } from "../finish/lookUp.ts";
 import { MAX_TURNS } from "../prompt.ts";
 import type { Intake } from "../intake/intake.ts";
 import type { ClosingCall, RunOutput, TraceToolCall, TraceTurn } from "../trace.ts";
@@ -69,6 +70,10 @@ function wording(call: TraceToolCall, clean: QueryCleaner, authorOf: AuthorOf): 
       const q = typeof args.query === "string" ? clean(args.query) : null;
       return { kind: "search", label: q ? `Searched "${q}"` : "Searched TikTok", ok: count(r.new_videos, "new video", "new videos"), failed: "The search did not answer" };
     }
+    case "search_accounts": {
+      const q = typeof args.query === "string" ? clean(args.query) : null;
+      return { kind: "search", label: q ? `Searched accounts for "${q}"` : "Searched TikTok accounts", ok: count(r.found, "account", "accounts"), failed: "The search did not answer" };
+    }
     case "inspect_creator":
       return { kind: "creator", label: `Looked at ${creator(args.handle)}`, ok: count(r.followers, "follower", "followers"), failed: "Profile not available" };
     case "read_transcript":
@@ -78,6 +83,8 @@ function wording(call: TraceToolCall, clean: QueryCleaner, authorOf: AuthorOf): 
       const ok = model ? `Watched by ${model}${r.second_watcher === true ? " after the first watcher failed" : ""}` : null;
       return { kind: "watch", label: `Watched a video by ${videoCreator(args.video, authorOf)}`, ok, failed: "The video could not be watched" };
     }
+    case LOOK_UP:
+      return { kind: "check", label: "Read the follower counts of the creators in the answer", ok: count(r.read, "profile read", "profiles read"), failed: "No profile could be read" };
     default:
       return { kind: "answer", label: r.accepted === true ? "Wrote the answer" : "Sent the answer back to fix its claims", ok: null, failed: "Sent the answer back to fix its claims" };
   }

@@ -3,10 +3,11 @@ import { verifyFinish } from "./closing.ts";
 import { mapLimit } from "./concurrency.ts";
 import { intakeStep, toolStep, turnStep, verifyStep } from "./display/steps.ts";
 import { forcedFinish } from "./finish/forced.ts";
+import { handlesToLookUp, lookUpProfiles } from "./finish/lookUp.ts";
 import { isEmptyFinish, parseFinish, type FinishArgs } from "./finish/parse.ts";
 import { readQuestionChecks } from "./intake/intake.ts";
 import { MODEL_MAX_TOKENS, MODEL_TIMEOUT_MS, TOOL_PARALLELISM } from "./limits.ts";
-import type { ChatMessage, ChatRequest, ToolCall } from "./llm.ts";
+import type { ChatMessage, ChatRequest } from "./llm.ts";
 import { callModel, type ChatResponse } from "./modelCall.ts";
 import { bytesBoundUsd, callBoundUsd, modelBoundUsd } from "./modelCost.ts";
 import { cleanUserText } from "./modelText.ts";
@@ -149,8 +150,10 @@ async function runTurn(session: Session, messages: ChatMessage[], turn: number, 
     messages.push({ role: "tool", tool_call_id: research[i]?.id ?? "", content: JSON.stringify(result) });
   });
   for (const [i, call] of finishes.entries()) {
+    const parsed = i === finishes.length - 1 ? parseFinish(JSON.parse(call.function.arguments) as Record<string, unknown>) : null;
+    if (parsed) await lookUpListed(session, parsed, traced);
     const at = sinceStart(session);
-    const result = i === finishes.length - 1 ? await handleFinish(session, call, removedIn.get(call.id) ?? 0, terminal, state) : { ignored: "only the last finish counts" };
+    const result = parsed ? await handleFinish(session, parsed, removedIn.get(call.id) ?? 0, terminal, state) : { ignored: "only the last finish counts" };
     const done: TraceToolCall = { name: "finish", args: call.function.arguments, result, startedMs: at, ms: sinceStart(session) - at, costUsd: 0, fetched: [] };
     traced.push(done);
     emit(session, toolStep(done, () => null, () => null));
@@ -166,8 +169,20 @@ async function runTurn(session: Session, messages: ChatMessage[], turn: number, 
   return null;
 }
 
-async function handleFinish(session: Session, call: ToolCall, contactsRemoved: number, noMoreTurns: boolean, state: FinishState): Promise<Record<string, unknown>> {
-  const parsed = parseFinish(JSON.parse(call.function.arguments) as Record<string, unknown>);
+/**
+ * Before a finish is checked, fetches the profile of each creator it lists or names as close that has
+ * none, so its follower limits are decided on counts; the lookup is a step of its own, with its spend.
+ */
+async function lookUpListed(session: Session, parsed: FinishArgs, traced: TraceToolCall[]): Promise<void> {
+  const handles = handlesToLookUp(session.ctx.store, session.ctx.profileAttempts, parsed);
+  if (handles.length === 0) return;
+  const done = await lookUpProfiles(session.ctx, handles, sinceStart(session));
+  handles.filter((h) => session.ctx.store.getCreator(h)).forEach((h) => session.lookedUp.add(h));
+  traced.push(done);
+  emit(session, toolStep(done, () => null, () => null));
+}
+
+async function handleFinish(session: Session, parsed: FinishArgs, contactsRemoved: number, noMoreTurns: boolean, state: FinishState): Promise<Record<string, unknown>> {
   const checked = checkFinish(session, parsed);
   if (isEmptyFinish({ ...parsed, close: checked.kept.close })) {
     state.rejectedOnce = true;

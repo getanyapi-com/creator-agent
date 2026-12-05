@@ -17,13 +17,17 @@ export const CLOSE_HINT =
 
 type Profile = { ok: true; creator: CreatorRow } | { ok: false; result: ToolResult };
 
-/** The creator's profile: the one already read this run (by a search or an earlier inspection), or `tiktok.profile`. */
-async function readProfile(ctx: ToolContext, handle: string): Promise<Profile> {
+/** The creator's profile: the one already read this run (by an earlier inspection or a finish's lookup), or `tiktok.profile`, its attempt remembered. */
+export async function readProfile(ctx: ToolContext, handle: string): Promise<Profile> {
   const known = ctx.store.getCreator(handle);
   if (known) return { ok: true, creator: known };
   const profile = await ctx.anyapi.run("tiktok.profile", { handle });
-  if (!profile.ok) return { ok: false, result: profile.refused ? budgetError(profile.error) : { handle, error: profile.error } };
+  if (!profile.ok) {
+    ctx.profileAttempts.set(handle, profile.refused ? "refused" : "failed");
+    return { ok: false, result: profile.refused ? budgetError(profile.error) : { handle, error: profile.error } };
+  }
   const creator = profile.data ? toCreatorRow(profile.data, handle, ctx.contacts, []) : null;
+  ctx.profileAttempts.set(handle, creator ? "fetched" : "not_found");
   if (!creator) return { ok: false, result: { handle, error: "creator not found" } };
   ctx.store.putCreator(creator);
   return { ok: true, creator };

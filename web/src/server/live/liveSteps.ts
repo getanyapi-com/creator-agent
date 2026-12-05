@@ -16,6 +16,7 @@ import type { DisplayStep, ProgressEvent } from "./displayTypes";
  */
 const FIXED = new Map<string, { ok: string; failed: string }>([
   ["Read the limits the question states", { ok: "Read the limits the question states", failed: "Could not read the question's limits" }],
+  ["Read the follower counts of the creators in the answer", { ok: "Read the follower counts of the creators in the answer", failed: "Could not read the follower counts" }],
   ["Checked the answer against the evidence", { ok: "Checked the answer against the evidence", failed: "Could not check the answer against the evidence" }],
   ["Checked the text for contact details", { ok: "Checked the text for contact details", failed: "Could not check the text for contact details" }],
   ["Wrote the answer", { ok: "Wrote the answer", failed: "Wrote the answer" }],

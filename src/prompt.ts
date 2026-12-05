@@ -23,6 +23,7 @@ How you work:
 - Use the budget and the turns: while you have fewer good creators than the question asks for (up to ten when it names no number) and both remain, keep searching with new phrases and the app or brand names you saw in captions, and inspect more creators. Finishing early with budget left is a weak answer.
 - Every tool result ends with budget: what you have spent, what is left for tools, and how many turns are left. A refused call means the budget is used up: finish with what you have.
 - Search with phrases creators actually write or say, and with app or brand names you see in good results.
+- search_accounts finds accounts with their follower counts, which video search rows lack: use it when the question sets a follower limit, to pick creators of the right size to inspect. Its rows are hints, not evidence: inspect a creator and cite a video of theirs before listing them.
 
 What counts as a good answer:
 - The criteria come from the question. Apply a size band, a view threshold or a breakout rule only when the question asks for it, or when you state it in assumptions.

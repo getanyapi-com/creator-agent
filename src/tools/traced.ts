@@ -2,7 +2,7 @@ import type { DataClient } from "../anyapi.ts";
 import { meteredSpender, type Spender } from "../budget.ts";
 import type { EvidenceStore } from "../evidence.ts";
 import type { TraceToolCall } from "../trace.ts";
-import type { ToolContext } from "./context.ts";
+import type { ToolContext, ToolResult } from "./context.ts";
 import { runResearchTool } from "./dispatch.ts";
 
 /** The store as one tool call sees it: every row the call puts is named, as the answer cites it. */
@@ -44,12 +44,17 @@ function meteredClient(client: DataClient, spend: Spender): DataClient {
  * Runs one research tool and traces it with the evidence ids it fetched, when it started (`startedMs`,
  * since the run began) and what it cost the question, its data calls and any model call inside it.
  */
-export async function runTracedTool(ctx: ToolContext, name: string, args: string, startedMs: number): Promise<TraceToolCall> {
+export function runTracedTool(ctx: ToolContext, name: string, args: string, startedMs: number): Promise<TraceToolCall> {
+  return runTraced(ctx, name, args, startedMs, (stepCtx) => runResearchTool(stepCtx, name, args));
+}
+
+/** Runs one step of the code's own (`work`) metered and traced as a tool call named `name`. */
+export async function runTraced(ctx: ToolContext, name: string, args: string, startedMs: number, work: (stepCtx: ToolContext) => Promise<ToolResult>): Promise<TraceToolCall> {
   const started = Date.now();
   const fetched = new Set<string>();
   let costUsd = 0;
   const spend = meteredSpender(ctx.spend, (usd) => (costUsd += usd));
   const stepCtx: ToolContext = { ...ctx, spend, anyapi: meteredClient(ctx.anyapi, spend), store: recordingStore(ctx.store, fetched) };
-  const result = await runResearchTool(stepCtx, name, args);
+  const result = await work(stepCtx);
   return { name, args, result, startedMs, ms: Date.now() - started, costUsd, fetched: [...fetched] };
 }
