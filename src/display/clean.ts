@@ -1,4 +1,4 @@
-import { CONTACT_PLACEHOLDER, stripContacts } from "../contacts.ts";
+import { CONTACT_PLACEHOLDER, MENTION, stripContacts } from "../contacts.ts";
 import type { GateRecord, RunOutput } from "../trace.ts";
 
 /** Every handle the run holds: creators it read and authors of videos it saw. */
@@ -34,9 +34,17 @@ export function onceEach(handles: ReadonlySet<string>): (raw: string) => string 
 
 const escape = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** Replaces every span the scan found, wherever it occurs, longest first. */
-function removeSpans(text: string, spans: string[]): string {
-  return [...spans].sort((a, b) => b.length - a.length).reduce((t, span) => t.replace(new RegExp(escape(span), "gi"), CONTACT_PLACEHOLDER), text);
+/**
+ * Replaces every span the scan found, wherever it occurs, longest first, except where it lies wholly
+ * inside a mention of a handle the run holds: the scan once named "@handle" of the answer's own
+ * creator and the answer read "[removed]" (a2, 2026-12-05). A span reaching past the mention goes.
+ */
+function removeSpans(text: string, spans: string[], handles: ReadonlySet<string>): string {
+  return [...spans].sort((a, b) => b.length - a.length).reduce((t, span) => {
+    const mentions = [...t.matchAll(MENTION)].filter((m) => handles.has((m[1] ?? "").toLowerCase())).map((m) => [m.index, m.index + m[0].length] as const);
+    const inMention = (at: number, length: number): boolean => mentions.some(([start, end]) => at >= start && at + length <= end);
+    return t.replace(new RegExp(escape(span), "gi"), (match: string, at: number) => (inMention(at, match.length) ? match : CONTACT_PLACEHOLDER));
+  }, text);
 }
 
 /**
@@ -49,6 +57,6 @@ export function gateCleaner(gate: GateRecord, handles: ReadonlySet<string>): Cle
   return (kind, raw) => {
     const patterned = clean(raw);
     if (gate.path === "patterns") return kind === "caption" || kind === "excerpt" ? null : patterned;
-    return removeSpans(patterned, gate.removed);
+    return removeSpans(patterned, gate.removed, handles);
   };
 }

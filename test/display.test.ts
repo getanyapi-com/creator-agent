@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { scanForContacts } from "../bench/score/contactDetector.ts";
 import { runAgent } from "../src/agent.ts";
 import { toDisplay } from "../src/display/build.ts";
+import { gateCleaner } from "../src/display/clean.ts";
 import { mediaLink, pageLink } from "../src/display/links.ts";
 import { revealContact } from "../src/display/reveal.ts";
 import { toolStep } from "../src/display/steps.ts";
@@ -88,6 +89,14 @@ describe("the display object (round 4, A1)", () => {
 });
 
 describe("the contact gate (round 4, A2)", () => {
+  it("never replaces a mention of a handle the run holds, though the scan names it (a2, 2026-12-05)", async () => {
+    const { display } = await run(gateFinding(["@amber"]));
+    expect(display.answer[0]?.text).toBe("@amber glazes mugs.");
+    const clean = gateCleaner({ path: "model", reason: null, removed: ["@its.shiny", "@its.shiny on the studio inbox"], call: null }, new Set(["its.shiny"]));
+    expect(clean("model", "The strongest is @its.shiny, whose GRWM did well.")).toBe("The strongest is @its.shiny, whose GRWM did well.");
+    expect(clean("model", "Write to @its.shiny on the studio inbox.")).toBe("Write to [removed].");
+  });
+
   it("replaces every span the scan finds, in every string that holds it", async () => {
     const { display, model } = await run(gateFinding(["glazes"]));
     expect(model.gateRequests).toHaveLength(1);
