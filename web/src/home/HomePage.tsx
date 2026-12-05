@@ -41,7 +41,7 @@ export function HomePage({ feed, yours }: { feed: FeedItem[]; yours: { items: Ow
       <Header />
       <main className="mx-auto max-w-6xl px-4 pb-24 sm:px-6">
         <section className="mx-auto max-w-2xl pt-12 sm:pt-20">
-          <LogoFigure className="mb-5 h-32 w-auto max-w-full" />
+          <LogoFigure className="mb-5 h-32 w-auto max-w-full sm:h-40" />
           <h1 className="text-display font-semibold text-balance">{PROMISE}</h1>
           <p className="mt-3 text-lead text-fg-muted">{LEAD[tier]}</p>
           <AskBox />
