@@ -46,6 +46,11 @@
   --mark-iris: var(--accent-text);
   --mark-tile: var(--accent);
 
+  /* Cat, the mascot direction drawn in src/brand/mascots/Cat*.tsx: a ginger loaf and the phone it stares into.
+     Its eyes and outline are the mark's own tokens. */
+  --mascot-cat-fur: oklch(0.76 0.13 60);
+  --mascot-cat-screen: var(--accent);
+
   --radius-control: 10px;
   --radius-card: 14px;
   --motion: 150ms;
@@ -73,6 +78,8 @@
   /* An eyeball stays white in the dark; its outline turns light so the shape still has an edge. */
   --mark-sclera: oklch(0.97 0 0);
   --mark-pupil: oklch(0.17 0 0);
+
+  --mascot-cat-fur: oklch(0.72 0.12 60);
 
   --dev-bg: oklch(0.3 0.05 85);
   --dev-border: oklch(0.38 0.06 85);
