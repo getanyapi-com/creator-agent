@@ -68,6 +68,11 @@
   --mascot-potato-screen: oklch(0.9 0.07 245);
   --mascot-potato-couch: var(--accent-line);
 
+  /* Cat, the mascot direction drawn in src/brand/mascots/Cat*.tsx: a ginger loaf and the phone it stares into.
+     Its eyes and outline are the mark's own tokens. */
+  --mascot-cat-fur: oklch(0.76 0.13 60);
+  --mascot-cat-screen: var(--accent);
+
   --radius-control: 10px;
   --radius-card: 14px;
   --motion: 150ms;
@@ -113,6 +118,8 @@
   --mascot-potato-phone: oklch(0.14 0 0);
   --mascot-potato-screen: oklch(0.86 0.08 245);
   --mascot-potato-couch: oklch(0.36 0.06 268);
+
+  --mascot-cat-fur: oklch(0.72 0.12 60);
 
   --dev-bg: oklch(0.3 0.05 85);
   --dev-border: oklch(0.38 0.06 85);

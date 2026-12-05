@@ -12,6 +12,9 @@ export interface MarkColors {
   mascotRaccoonFur: string;
   mascotRaccoonMask: string;
   mascotRaccoonPale: string;
+  /** Cat's fur and the screen of the phone it watches. */
+  catFur: string;
+  catScreen: string;
 }
 
 /** Where the eyes look: x and y from -1 to 1, 0 0 straight ahead, a length of 1 as far as the pupils can go. */
@@ -36,4 +39,6 @@ export const PAGE_MARK_COLORS: MarkColors = {
   mascotRaccoonFur: "var(--mascot-raccoon-fur)",
   mascotRaccoonMask: "var(--mascot-raccoon-mask)",
   mascotRaccoonPale: "var(--mascot-raccoon-pale)",
+  catFur: "var(--mascot-cat-fur)",
+  catScreen: "var(--mascot-cat-screen)",
 };

@@ -14,7 +14,7 @@ export interface ImageColors extends MarkColors {
 }
 
 export async function imageColors(): Promise<ImageColors> {
-  const c = await readLightColors(["mark-sclera", "mark-pupil", "mark-line", "mark-iris", "mascot-eyes-screen", "mark-tile", "bg", "fg", "fg-muted", "accent-soft", "mascot-raccoon-fur", "mascot-raccoon-mask", "mascot-raccoon-pale"]);
+  const c = await readLightColors(["mark-sclera", "mark-pupil", "mark-line", "mark-iris", "mascot-eyes-screen", "mark-tile", "bg", "fg", "fg-muted", "accent-soft", "mascot-raccoon-fur", "mascot-raccoon-mask", "mascot-raccoon-pale", "mascot-cat-fur", "mascot-cat-screen"]);
   return {
     sclera: c["mark-sclera"],
     pupil: c["mark-pupil"],
@@ -24,6 +24,8 @@ export async function imageColors(): Promise<ImageColors> {
     mascotRaccoonFur: c["mascot-raccoon-fur"],
     mascotRaccoonMask: c["mascot-raccoon-mask"],
     mascotRaccoonPale: c["mascot-raccoon-pale"],
+    catFur: c["mascot-cat-fur"],
+    catScreen: c["mascot-cat-screen"],
     tile: c["mark-tile"],
     bg: c.bg,
     fg: c.fg,
