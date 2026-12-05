@@ -5,6 +5,7 @@ import { MemoryEvidenceStore } from "../../src/evidence.ts";
 import { parseFinish, type FinishArgs } from "../../src/finish/parse.ts";
 import { renderAnswer } from "../../src/finish/render.ts";
 import { splitSentences } from "../../src/finish/textClaims.ts";
+import { searchLeftOutByRegion } from "../../src/tools/searchVideos.ts";
 import { FIGURES_FAILURE, validateFinish } from "../../src/finish/validate.ts";
 import { MAX_TURNS } from "../../src/prompt.ts";
 import type { RunOutput } from "../../src/trace.ts";
@@ -61,6 +62,7 @@ function figuresEqualEvidence(o: RunOutput, store: MemoryEvidenceStore, args: Fi
     notFound: a.notFound,
     finishedBy: a.finishedBy,
     dropped: a.droppedClaims,
+    regionLeftOut: searchLeftOutByRegion(o.trace),
   });
   const figures = (x: Answer) => ({ creators: x.creators.map((c) => ({ ...c, hasPublicEmail: false })), videos: x.videos });
   return JSON.stringify(figures(again)) === JSON.stringify(figures(a));

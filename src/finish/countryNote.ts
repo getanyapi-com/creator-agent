@@ -5,10 +5,11 @@ import type { FinishArgs } from "./parse.ts";
 /**
  * What the answer's limits say about country, written by the code from what its lookups found, when
  * the answer has a country limit: how many listed creators have no known home country (nothing when
- * every one has one), and, when the limit is the question's and the code applied it to every search,
- * that the searches left out videos posted elsewhere, which can hide a creator based in the country.
+ * every one has one), and, when the limit is the question's, the code applied it to every search and a
+ * search left out a row for it (`regionLeftOut`), that the searches left out videos posted elsewhere,
+ * which can hide a creator based in the country.
  */
-export function countrySentences(args: FinishArgs, store: EvidenceStore): string[] {
+export function countrySentences(args: FinishArgs, store: EvidenceStore, regionLeftOut: boolean): string[] {
   const check = args.checks.find((c) => c.kind === "proof_region");
   if (!check) return [];
   const listed = args.creators.length;
@@ -24,7 +25,7 @@ export function countrySentences(args: FinishArgs, store: EvidenceStore): string
     const one = unknown === 1;
     out.push(`${unknown} of the ${listed} creators listed ${one ? "has" : "have"} no known home country; for ${one ? "that creator" : "them"}, the country limit was decided on where the proof video was posted.`);
   }
-  if (check.from === "question" && args.checksReadBy === "code") {
+  if (regionLeftOut && check.from === "question" && args.checksReadBy === "code") {
     out.push(`Searches left out videos posted from outside ${countryInText(String(check.value))}, so a creator based there who posted from abroad may be missing.`);
   }
   return out;

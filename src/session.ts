@@ -21,6 +21,7 @@ import type { ChatModel } from "./llm.ts";
 import type { ModelPrices } from "./modelCost.ts";
 import { cleanUserText } from "./modelText.ts";
 import type { ToolContext, VideoModels, VideoSlot } from "./tools/context.ts";
+import { searchLeftOutByRegion } from "./tools/searchVideos.ts";
 import type { ClosingCall, RunOutput, TraceTurn } from "./trace.ts";
 
 /** The free tier's limit per question, data and model cost together (spec, Tiers). */
@@ -199,6 +200,7 @@ export async function closeSession(session: Session, args: FinishArgs, finishedB
     notFound: notFound(session),
     finishedBy,
     dropped,
+    regionLeftOut: searchLeftOutByRegion(session.trace),
   });
   const record: RunOutput = {
     answer,

@@ -18,6 +18,8 @@ export interface RenderInput {
   notFound: string[];
   finishedBy: Answer["finishedBy"];
   dropped: DroppedClaim[];
+  /** Whether a search in this run left out a row for its region, so a creator based in the asked country may be missing. */
+  regionLeftOut: boolean;
 }
 
 export function answerVideo(v: VideoRow, nowSec: number, note: string | null): AnswerVideo {
@@ -76,7 +78,7 @@ export function renderAnswer(input: RenderInput): Answer {
     if (row) videos.push(answerVideo(row, nowSec, v.note || null));
   }
   const patterns = args.patterns.map((p) => ({ pattern: p.pattern, videoIds: p.video_ids.filter((id) => store.getVideo(id)) }));
-  const country = countrySentences(args, store);
+  const country = countrySentences(args, store, input.regionLeftOut);
   const shownVideoIds = new Set([...patterns.flatMap((p) => p.videoIds), ...videos.map((v) => v.id), ...creators.map((c) => c.proofVideo.id)]);
   return {
     question: input.question,

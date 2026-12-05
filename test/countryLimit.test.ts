@@ -56,7 +56,7 @@ describe("a country limit is decided on where the creator is based, else on the 
   });
 
   it("falls back to the video's region in the video's words, says so in the limits, and drops the model's own residence caveat", async () => {
-    const api = tiktok({}, [searchRow("721", "amber", 340)]);
+    const api = tiktok({}, [searchRow("721", "amber", 340), { ...searchRow("723", "cleo", 200), region: "JP" }]);
     const caveat = "Where these creators live could not be confirmed.";
     const verifier = (req: ChatRequest): string => {
       const body = JSON.parse(String(req.messages[1]?.content)) as { sentences?: { id: string; text: string }[] };
@@ -142,6 +142,16 @@ describe("a country limit is decided on where the creator is based, else on the 
     expect(out.answer.creators.map((c) => c.handle)).toEqual(["bea"]);
     expect(out.answer.close).toEqual([]);
   });
+
+  for (const research of ["no search", "a search that left out no row by region"] as const) {
+    it(`says no search left videos out when none did (${research})`, async () => {
+      const api = tiktok({ amber: "US" }, [searchRow("721", "amber", 340)]);
+      const steps = research === "no search" ? [inspect, finish("f", [["amber", "731"]])] : [search(), finish("f", [["amber", "721"]])];
+      const { out } = await run(api, steps);
+      expect(out.answer.creators.map((c) => c.handle)).toEqual(["amber"]);
+      expect(out.answer.limitsNote).not.toContain("Searches left out");
+    });
+  }
 });
 
 const inspect = () => [toolCall("i", "inspect_creator", { handle: "amber" })];

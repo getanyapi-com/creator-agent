@@ -69,7 +69,7 @@ describe("an answer the closing check cut is never left broken (round 5)", () =>
     const s = store();
     const before = args({ answer: "They fit.", creators });
     const a = withCodeSentences(before, after(before, ""), s, "Find creators");
-    const answer = renderAnswer({ question: "Find creators", tier: { kind: "free" }, args: a, store: s, contacts: new MemoryContactStore(), nowSec: NOW_SEC, budgetNote: null, notFound: [], finishedBy: "model", dropped: [] });
+    const answer = renderAnswer({ question: "Find creators", tier: { kind: "free" }, args: a, store: s, contacts: new MemoryContactStore(), nowSec: NOW_SEC, budgetNote: null, notFound: [], finishedBy: "model", dropped: [], regionLeftOut: false });
     const output = { answer, evidence: s.snapshot(), trace: [], evidenceIndex: {}, costs: { limitUsd: 0.1, dataUsd: 0, modelUsd: 0, totalUsd: 0, houseUsd: 0, dataCalls: 0, refusedCalls: 0 }, calls: [], wallMs: 0, nowSec: NOW_SEC, modelTurns: 1, contactsFound: 0, contacts: {}, verify: null, intake: { status: "failed", checks: [], wanted: null, rejected: [], call: null }, gate: { path: "patterns", reason: null, removed: [], call: null } } as unknown as RunOutput;
     const checks = autoChecks({ questionId: "x", mode: "agent", tier: { kind: "free" }, repeat: 1, startedAt: "", output, error: null });
     expect(answer.directAnswer).toContain("The answer lists 2 creators");

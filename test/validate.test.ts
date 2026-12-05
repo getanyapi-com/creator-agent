@@ -199,21 +199,21 @@ describe("renderAnswer", () => {
       }),
       run,
     ).kept;
-    const answer = renderAnswer({ question: "q", tier: { kind: "free" }, args, store, contacts, nowSec: NOW_SEC, budgetNote: null, notFound: [], finishedBy: "model", dropped: [] });
+    const answer = renderAnswer({ question: "q", tier: { kind: "free" }, args, store, contacts, nowSec: NOW_SEC, budgetNote: null, notFound: [], finishedBy: "model", dropped: [], regionLeftOut: false });
     expect(answer.creators).toEqual([]);
     expect(answer.criteriaLine).toBe(
       'Checked on every creator, as the agent read the question: at most 10,000 followers; proof video at least 300,000 views. Assumed, not asked (a creator who misses these stays, marked): proof video posted in the last 30 days. Left out 1 creator who misses a check from the question (1 miss "proof video at least 300,000 views").',
     );
-    const byCode = renderAnswer({ question: "q", tier: { kind: "free" }, args: { ...args, checksReadBy: "code" }, store, contacts, nowSec: NOW_SEC, budgetNote: null, notFound: [], finishedBy: "model", dropped: [] });
+    const byCode = renderAnswer({ question: "q", tier: { kind: "free" }, args: { ...args, checksReadBy: "code" }, store, contacts, nowSec: NOW_SEC, budgetNote: null, notFound: [], finishedBy: "model", dropped: [], regionLeftOut: false });
     expect(byCode.criteriaLine?.startsWith("Checked on every creator: at most 10,000 followers;")).toBe(true);
-    const none = renderAnswer({ question: "q", tier: { kind: "free" }, args: parseFinish(creator([])), store, contacts, nowSec: NOW_SEC, budgetNote: null, notFound: [], finishedBy: "model", dropped: [] });
+    const none = renderAnswer({ question: "q", tier: { kind: "free" }, args: parseFinish(creator([])), store, contacts, nowSec: NOW_SEC, budgetNote: null, notFound: [], finishedBy: "model", dropped: [], regionLeftOut: false });
     expect(none.criteriaLine).toBeNull();
   });
 
   it("computes every creator figure from evidence, not from the model", () => {
     const { store, contacts } = storeWithCreator();
     const args = parseFinish({ answer: "x", creators: [{ handle: "ann", proof_video_id: "100", criteria: [] }] });
-    const answer = renderAnswer({ question: "q", tier: { kind: "free" }, args, store, contacts, nowSec: NOW_SEC, budgetNote: null, notFound: ["gone"], finishedBy: "model", dropped: [] });
+    const answer = renderAnswer({ question: "q", tier: { kind: "free" }, args, store, contacts, nowSec: NOW_SEC, budgetNote: null, notFound: ["gone"], finishedBy: "model", dropped: [], regionLeftOut: false });
     expect(answer.creators[0]).toMatchObject({
       followers: 4321,
       usualViews: 2000,
