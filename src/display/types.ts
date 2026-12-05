@@ -123,8 +123,11 @@ export interface DisplaySection {
 }
 
 export interface DisplayPattern {
+  /** The pattern as written, or its label; empty when it has no label of its own (its videos are shown untitled). */
   text: string;
   videoIds: string[];
+  /** The pattern's videos, with the same code-computed fields as any other video. Absent on runs saved before 2026-12-05. */
+  videos?: DisplayVideo[];
 }
 
 export type StepKind = "search" | "creator" | "transcript" | "watch" | "think" | "answer" | "check";

@@ -33,7 +33,7 @@ interface Wanted {
 /**
  * Every avatar and cover the display object links, close creators' included, named avatar-<handle> and video-<id>. The core has
  * already checked each link is https on a TikTok media host when it read the row (`src/ingest.ts`).
- * A pattern video the display object carries no row for has no cover to save.
+ * A pattern's videos are among them; on a run saved before patterns carried rows, those have no cover to save.
  */
 function wanted(display: DisplayRun): Wanted[] {
   const items: Wanted[] = [];
@@ -44,7 +44,7 @@ function wanted(display: DisplayRun): Wanted[] {
     add(`avatar-${creator.handle}`, creator.avatarUrl);
     add(`video-${creator.proofVideo.id}`, creator.proofVideo.imageUrl);
   }
-  for (const video of display.videos) add(`video-${video.id}`, video.imageUrl);
+  for (const video of [...display.videos, ...display.patterns.flatMap((p) => p.videos ?? [])]) add(`video-${video.id}`, video.imageUrl);
   return items;
 }
 

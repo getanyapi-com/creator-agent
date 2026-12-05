@@ -73,10 +73,10 @@ function verifier(claims: (n: number) => string, sentence = "shown"): ChatModel 
 const run = (args: FinishArgs, llm: ChatModel, question = "q") => verifyFinish({ llm, budget: new Budget(1), prices: { [VERIFIER]: { promptUsd: 0, completionUsd: 0 } }, model: VERIFIER }, store(), args, question, NOW_SEC, 0);
 
 describe("patterns the check cannot confirm (round 5)", () => {
-  it("reads a pattern's label, or gives the code's heading", () => {
+  it("reads a pattern's label, or gives none rather than a placeholder (a5, 2026-12-05)", () => {
     expect(patternHeading("Secret pulls: the rare figure drives rewatching")).toBe("Secret pulls");
     expect(patternHeading("Holiday boxes — they dominate this month")).toBe("Holiday boxes");
-    expect(patternHeading("Holiday boxes dominate this month.")).toBe("Pattern");
+    expect(patternHeading("Holiday boxes dominate this month.")).toBe("");
   });
 
   it("keeps the videos of a pattern under its heading when fewer than two of them show it", async () => {

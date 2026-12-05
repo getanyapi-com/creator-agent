@@ -13,6 +13,7 @@ const display = {
   sections: [],
   creators: [{ handle: "potter", avatarUrl: `${host}/potter.jpeg`, proofVideo: { id: "111", imageUrl: `${host}/111.jpeg` } }],
   videos: [{ id: "222", imageUrl: `${host}/222.jpeg` }],
+  patterns: [],
 };
 
 const savedAt = async () => (await db().select({ at: runs.mediaSavedAt, owner: runs.owner }).from(runs).where(eq(runs.id, id)))[0];

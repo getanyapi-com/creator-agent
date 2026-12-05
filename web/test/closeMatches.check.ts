@@ -13,7 +13,7 @@ const host = "https://p16-sign.tiktokcdn-us.com";
 const email = "close.creator@example.com";
 const missed = "14,200 followers, asked for at most 10,000 followers";
 const closeCreator = { handle: "near", hasPublicEmail: true, missed, avatarUrl: `${host}/near.jpeg`, proofVideo: { id: "333", imageUrl: `${host}/333.jpeg` }, criteria: [] };
-const display = { question: "Find study creators", sections: [], creators: [], close: [closeCreator], videos: [] };
+const display = { question: "Find study creators", sections: [], creators: [], close: [closeCreator], videos: [], patterns: [] };
 
 /** A recorded answer from before close creators existed: its display object has no `close`. */
 const saved = (JSON.parse(readFileSync(path.join(process.cwd(), "fixtures", "q02-claude-sub10k.json"), "utf8")) as { display: DisplayRun }).display;

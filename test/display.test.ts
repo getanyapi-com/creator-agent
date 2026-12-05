@@ -88,6 +88,15 @@ describe("the display object (round 4, A1)", () => {
   });
 });
 
+describe("patterns in the display object (2026-12-05)", () => {
+  it("carries a row for every video a pattern shows, and keeps a pattern without a label of its own", async () => {
+    const { out, display } = await run(undefined, { patterns: [{ pattern: "Glaze reveals: the mug turns at the end", video_ids: ["721", "722"] }] });
+    expect(display.patterns[0]?.videos?.map((v) => [v.id, v.creator, v.views])).toEqual([["721", "amber", 340], ["722", "amber", 300]]);
+    const unlabelled = toDisplay({ ...out, answer: { ...out.answer, patterns: [{ pattern: "", videoIds: ["721", "722"] }] } });
+    expect(unlabelled.patterns.map((p) => [p.text, p.videoIds])).toEqual([["", ["721", "722"]]]);
+  });
+});
+
 describe("the contact gate (round 4, A2)", () => {
   it("never replaces a mention of a handle the run holds, though the scan names it (a2, 2026-12-05)", async () => {
     const { display } = await run(gateFinding(["@amber"]));

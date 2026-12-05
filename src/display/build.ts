@@ -1,4 +1,4 @@
-import type { AnswerCreator, AnswerVideo, Criterion } from "../answer.ts";
+import type { AnswerCreator, AnswerPattern, AnswerVideo, Criterion } from "../answer.ts";
 import { MemoryEvidenceStore, type EvidenceStore } from "../evidence.ts";
 import { resolveEvidence } from "../finish/evidenceRef.ts";
 import { answerVideo } from "../finish/render.ts";
@@ -12,7 +12,7 @@ import { gateCleaner, runHandles, type Cleaner } from "./clean.ts";
 import { mediaLink, pageLink } from "./links.ts";
 import { revealContact } from "./reveal.ts";
 import { closingSteps, openingSteps, traceSteps } from "./steps.ts";
-import type { DisplayCreator, DisplayCriterion, DisplayEvidence, DisplayRun, DisplaySection, DisplaySentence, DisplayVideo } from "./types.ts";
+import type { DisplayCreator, DisplayCriterion, DisplayEvidence, DisplayPattern, DisplayRun, DisplaySection, DisplaySentence, DisplayVideo } from "./types.ts";
 
 /** An evidence excerpt is as long as the caption the spec shows the model in a search row. */
 const EXCERPT_CHARS = CAPTION_CHARS;
@@ -106,14 +106,29 @@ function creator(b: Builder, c: AnswerCreator): DisplayCreator {
   };
 }
 
+/** The videos these ids name, each with its code-computed fields, as any other video is shown. */
+function videoRows(b: Builder, ids: string[]): DisplayVideo[] {
+  return ids.flatMap((id) => {
+    const row = b.store.getVideo(id);
+    return row ? [video(b, answerVideo(row, b.run.nowSec, null))] : [];
+  });
+}
+
+/**
+ * A pattern with a row for each of its videos: a video named only by a pattern once showed as a grey
+ * tile with no cover, maker or views (2026-12-05). A pattern without a label of its own keeps empty text.
+ */
+function pattern(b: Builder, p: AnswerPattern): DisplayPattern[] {
+  const text = p.pattern ? b.clean("model", p.pattern)?.trim() : "";
+  if (text === undefined || (p.pattern && !text)) return [];
+  return [{ text, videoIds: p.videoIds, videos: videoRows(b, p.videoIds) }];
+}
+
 /** One section with its members' code-computed fields; heading and reason pass the gate like other model text. */
 function section(b: Builder, s: AnswerSection, creators: Map<string, DisplayCreator>): DisplaySection {
   const heading = b.clean("model", s.heading)?.trim() || CODE_HEADINGS[s.kind];
   const reason = s.reason ? b.clean("model", s.reason)?.trim() || null : null;
-  const videos = s.videoIds.flatMap((id) => {
-    const row = b.store.getVideo(id);
-    return row ? [video(b, answerVideo(row, b.run.nowSec, null))] : [];
-  });
+  const videos = videoRows(b, s.videoIds);
   return { kind: s.kind, heading, reason, creators: s.handles.flatMap((h) => creators.get(h) ?? []), videos, videoIds: videos.map((v) => v.id) };
 }
 
@@ -138,10 +153,7 @@ export function buildDisplay(run: RunOutput, clean: Cleaner): DisplayRun {
     creators,
     close: (a.close ?? []).map((c) => ({ ...creator(b, c), missed: clean("code", c.missed) ?? "" })),
     videos: a.videos.map((v) => video(b, v)),
-    patterns: a.patterns.flatMap((p) => {
-      const text = clean("model", p.pattern);
-      return text?.trim() ? [{ text, videoIds: p.videoIds }] : [];
-    }),
+    patterns: a.patterns.flatMap((p) => pattern(b, p)),
     sections: (a.sections ?? []).map((s) => section(b, s, byHandle)),
     assumptions: a.assumptions.map((s) => clean("model", s) ?? "").filter((s) => s.trim()),
     limits: limits?.trim() ? limits : null,
