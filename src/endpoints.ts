@@ -15,7 +15,11 @@ export interface EndpointSpec {
   priceUsd: number;
 }
 
-/** Published prices as of 2026-11-20; checked against the live catalog before any run. */
+/**
+ * Published prices as of 2026-11-20. A live run reserves each call at the price the catalog publishes for its pinned
+ * source when the run starts (`prices.ts`), not at these. These price calls in tests and offline re-scoring, and are
+ * the figures the tool descriptions state, the budget note's cheapest call and the baseline's inspect check use.
+ */
 export const ENDPOINTS: Record<Endpoint, EndpointSpec> = {
   "tiktok.search_keyword": { source: BISON, priceUsd: 0.0006 },
   "tiktok.profile": { source: BISON, priceUsd: 0.0004 },
