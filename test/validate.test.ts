@@ -81,7 +81,7 @@ describe("validateFinish", () => {
       ["at least 10,000 followers", "contradicted", "@ann", "assumption"],
       ["proof video at least 100,000 views", "supported", "100", "question"],
       ["proof video posted in the last 30 days", "supported", "100", "question"],
-      ["proof video region United States", "supported", "100", "question"],
+      ["proof video posted from the United States", "supported", "100", "question"],
     ]);
   });
 

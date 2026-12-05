@@ -1,7 +1,7 @@
 import type { DroppedClaim } from "../answer.ts";
 import type { EvidenceStore } from "../evidence.ts";
 import { applyChecks } from "./applyChecks.ts";
-import { checkLabel, type Check } from "./checks.ts";
+import { basedIn, checkLabel, countryInText, type Check } from "./checks.ts";
 import { admitClose, closeShown, type FinishClose } from "./close.ts";
 import { evidenceText } from "./evidenceText.ts";
 import { resolveEvidence } from "./evidenceRef.ts";
@@ -67,10 +67,10 @@ export function validateFinish(store: EvidenceStore, args: FinishArgs, run: RunF
     criteria: c.criteria.map((k) => ({ ...k, criterion: textCheck(`@${c.handle} criterion`, k.criterion) })).filter((k) => k.criterion),
   }));
   const checked = applyChecks(store, written, args.checks, run.nowSec);
-  lookedUpOutside(checked.removed, run.lookedUp, fail);
+  lookedUpOutside(store, checked.removed, run.lookedUp, fail);
   const closeFound = closeShown(checked.creators.length, run.wanted)
     ? admitClose({ store, checks: args.checks, nowSec: run.nowSec, exact: new Set(checked.creators.map((c) => c.handle)) }, [...checked.oneMiss.map(nominated), ...args.closeNamed])
-    : { close: [], notes: [] };
+    : { close: [], meets: [], notes: [] };
   const sections = args.sections.map((s, i) => ({ ...s, heading: textCheck(`section ${i + 1} heading`, s.heading), reason: textCheck(`section ${i + 1} reason`, s.reason) }));
   const answer = withoutCreatorList(textCheck("answer", args.answer), checked.creators.map((c) => c.handle), fail);
   const kept: FinishArgs = {
@@ -78,7 +78,7 @@ export function validateFinish(store: EvidenceStore, args: FinishArgs, run: RunF
     checks: args.checks,
     checksReadBy: args.checksReadBy,
     checkProblems: [],
-    creators: checked.creators,
+    creators: [...checked.creators, ...closeFound.meets],
     closeNamed: [],
     close: closeFound.close,
     excluded: checked.excluded,
@@ -95,13 +95,19 @@ export function validateFinish(store: EvidenceStore, args: FinishArgs, run: RunF
 
 /**
  * A creator whose profile the code looked up for the finish, and whose follower count breaks a limit
- * the question set, is a failed claim, so a finish with a retry left is sent back to replace them.
+ * the question set, is a failed claim, as is one whose home country (which only a lookup gives) breaks
+ * the question's country limit, so a finish with a retry left is sent back to replace them.
  */
-function lookedUpOutside(removed: { handle: string; failed: Check[] }[], lookedUp: ReadonlySet<string> | undefined, fail: Fail): void {
+function lookedUpOutside(store: EvidenceStore, removed: { handle: string; failed: Check[] }[], lookedUp: ReadonlySet<string> | undefined, fail: Fail): void {
   for (const r of removed) {
-    const followers = r.failed.filter((c) => c.kind === "followers_at_most" || c.kind === "followers_at_least");
-    if (!lookedUp?.has(r.handle) || followers.length === 0) continue;
-    fail(`@${r.handle}`, `the code read this creator's profile and the follower count is outside the question's limit (${followers.map(checkLabel).join("; ")}); remove them and list a creator who fits`);
+    const followers = lookedUp?.has(r.handle) ? r.failed.filter((c) => c.kind === "followers_at_most" || c.kind === "followers_at_least") : [];
+    const home = store.getCountry(r.handle)?.country;
+    const country = home ? r.failed.filter((c) => c.kind === "proof_region") : [];
+    const facts = [
+      followers.length ? `the follower count is outside the question's limit (${followers.map(checkLabel).join("; ")})` : "",
+      home && country.length ? `the creator is ${basedIn(home)}, not ${countryInText(String(country[0]?.value))} as the question asks` : "",
+    ].filter(Boolean);
+    if (facts.length) fail(`@${r.handle}`, `the code looked this creator up: ${facts.join("; ")}; remove them and list a creator who fits`);
   }
 }
 

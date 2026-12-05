@@ -2,22 +2,26 @@ import type { EvidenceStore } from "../evidence.ts";
 import { creatorFigures } from "../metrics.ts";
 import { applyChecks } from "./applyChecks.ts";
 import type { Check } from "./checks.ts";
-import type { FinishArgs } from "./parse.ts";
+import type { FinishArgs, FinishCreator } from "./parse.ts";
 import { splitSentences } from "./textClaims.ts";
 
-/**
- * The finish the code writes when the model did not finish in its turns: the creators it inspected,
- * each with its best sampled post as proof. Only the question's own checks (round 4, F1) are applied;
- * nothing else is judged against the question. `reason` is one of the code's own fixed messages,
- * never a service's error text.
- */
-export function forcedFinish(store: EvidenceStore, reason: string, nowSec: number, questionChecks: Check[] | null): FinishArgs {
-  const inspected = store
+/** The creators the run inspected, each with its best sampled post as proof, most viewed first. */
+export function inspectedCreators(store: EvidenceStore): FinishCreator[] {
+  return store
     .snapshot()
     .creators.map((c) => ({ handle: c.handle, best: creatorFigures(store, c).best }))
     .filter((c) => c.best !== null)
     .sort((a, b) => (b.best?.views ?? 0) - (a.best?.views ?? 0))
     .map((c) => ({ handle: c.handle, proof_video_id: c.best?.id ?? "", criteria: [] }));
+}
+
+/**
+ * The finish the code writes when the model did not finish in its turns: the creators it inspected
+ * (`inspected`, looked up by the caller first). Only the question's own checks (round 4, F1) are applied;
+ * nothing else is judged against the question. `reason` is one of the code's own fixed messages,
+ * never a service's error text.
+ */
+export function forcedFinish(store: EvidenceStore, reason: string, nowSec: number, questionChecks: Check[] | null, inspected: FinishCreator[]): FinishArgs {
   const checks = questionChecks ?? [];
   const { creators, excluded } = applyChecks(store, inspected, checks, nowSec);
   const checked = checks.length ? "checked only against the limits the question states" : "none was checked against the question";

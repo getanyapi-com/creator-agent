@@ -22,6 +22,8 @@ export interface CallLog {
 /** What tools call data through: the session's client, or a view of it that meters one step. */
 export interface DataClient {
   readonly calls: CallLog[];
+  /** False when an optional endpoint's source or price is not published this run, so a call to it would be refused. */
+  available(endpoint: Endpoint): boolean;
   run(endpoint: Endpoint, input: Record<string, unknown>, spender?: Spender): Promise<RunResult>;
 }
 
@@ -65,6 +67,10 @@ export class AnyApiClient implements DataClient {
     this.#budget = budget;
     this.#prices = prices;
     this.#fetch = fetchFn;
+  }
+
+  available(endpoint: Endpoint): boolean {
+    return this.#prices[endpoint] !== null;
   }
 
   /** Runs one call, reserved and settled through `spender` (the question's budget unless a step meters it). */

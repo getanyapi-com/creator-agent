@@ -132,14 +132,14 @@ describe("the question's checks are fixed for the run (round 4, F1)", () => {
       const out = await reviewCase()(checks).run();
       expect(out.answer.creators).toEqual([]);
       expect(out.intake.status).toBe("read");
-      expect(toDisplay(out).criteriaLine).toMatch(/^Checked on every creator: at most 10,000 followers; proof video at least 100,000 views; proof video posted in the last 30 days; proof video region United States\. Left out 1 creator/);
+      expect(toDisplay(out).criteriaLine).toMatch(/^Checked on every creator: at most 10,000 followers; proof video at least 100,000 views; proof video posted in the last 30 days; based in the United States, or where that is unknown, proof video posted from there\. Left out 1 creator/);
     }
   });
 
   it("has the tools apply them without being asked: no posts bought for a creator outside the follower limit, no profile for a row that misses views", async () => {
     const { api, run } = reviewCase()([]);
     const out = await run();
-    expect(api.requests.map((r) => r.endpoint)).toEqual(["tiktok.search_keyword", "tiktok.profile"]);
+    expect(api.requests.map((r) => r.endpoint)).toEqual(["tiktok.search_keyword", "tiktok.profile", "tiktok.profile_region"]);
     const inspected = out.trace[0]?.toolCalls[1]?.result;
     expect(inspected).toMatchObject({ followers: 50000 });
     expect(String(inspected?.ruled_out)).toContain("at most 10,000 followers");

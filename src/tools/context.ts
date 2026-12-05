@@ -33,6 +33,8 @@ export interface ToolContext {
   modelPrices: ModelPrices;
   /** Every `tiktok.profile` attempt this run and how it ended, so a finish never asks for one twice. */
   profileAttempts: Map<string, ProfileAttempt>;
+  /** Every `tiktok.profile_region` attempt this run and how it ended, so a creator's country is asked for once. */
+  countryAttempts: Map<string, CountryAttempt>;
   /** Handles `inspect_creator` was asked for, so the code can list those it could not find. */
   lookedFor: Set<string>;
   /** Next-page cursors per search, so asking the same search again pages on. */
@@ -49,6 +51,9 @@ export type ToolResult = Record<string, unknown>;
 
 /** How one `tiktok.profile` attempt ended. */
 export type ProfileAttempt = "fetched" | "not_found" | "failed" | "refused";
+
+/** How one `tiktok.profile_region` attempt ended: a country stored, none given, or no answer. */
+export type CountryAttempt = "found" | "not_found" | "failed" | "refused";
 
 /** A call the budget refused; `refused` lets the step list say so in its own words. */
 export function budgetError(error: string): ToolResult {

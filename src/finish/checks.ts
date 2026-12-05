@@ -27,6 +27,8 @@ export interface Decided {
   evidence_id: string;
   /** The measured value the check was decided on: a count, days ago, or a country code; null when unknown. */
   actual: number | string | null;
+  /** For a country limit, the fact that decided it: where the creator is based, or else where the proof video was posted. */
+  basis?: "home" | "video";
 }
 
 const SCALE: Record<string, number> = { k: 1e3, m: 1e6 };
@@ -72,7 +74,23 @@ const REGIONS = new Intl.DisplayNames(["en"], { type: "region" });
 /** A two-letter country code as the page names the country. */
 export const regionName = (code: string): string => REGIONS.of(code) ?? code;
 
-/** The check in plain words with its figure, as the answer's criteria line and each creator's criterion show it. */
+/** Country names English writes with "the" (the United States, the Netherlands, the Dominican Republic). */
+const WITH_THE = /^(United |Netherlands$|Philippines$|Bahamas$|Gambia$|Maldives$|Seychelles$|Isle of Man$)|( Islands| Republic)$/;
+
+/** The country's name as a sentence uses it after "in" or "from". */
+export const countryInText = (code: string): string => {
+  const name = regionName(code);
+  return WITH_THE.test(name) ? `the ${name}` : name;
+};
+
+/** The words a country limit's decision names, by the fact that decided it. */
+export const basedIn = (code: string): string => `based in ${countryInText(code)}`;
+export const postedFrom = (code: string): string => `proof video posted from ${countryInText(code)}`;
+
+/**
+ * The check in plain words with its figure, as the answer's criteria line states it for every creator at once. A
+ * country limit states its rule, since one creator may be decided on where they are based and another on the video.
+ */
 export function checkLabel(check: Check): string {
   const v = check.value;
   switch (check.kind) {
@@ -85,7 +103,7 @@ export function checkLabel(check: Check): string {
     case "proof_posted_within_days":
       return `proof video posted in the last ${fmt(Number(v))} days`;
     case "proof_region":
-      return `proof video region ${regionName(String(v))}`;
+      return `${basedIn(String(v))}, or where that is unknown, proof video posted from there`;
   }
 }
 
@@ -112,9 +130,19 @@ export function decideCheck(store: EvidenceStore, handle: string, proofVideoId: 
       return on(proofVideoId, proof?.views ?? null, (a) => a >= v);
     case "proof_posted_within_days":
       return on(proofVideoId, daysAgo(proof?.createdUtc ?? null, nowSec), (a) => a <= v);
-    case "proof_region": {
-      const region = proof?.region ? proof.region.toUpperCase() : null;
-      return { criterion: checkLabel(check), state: region === null ? "unknown" : region === check.value ? "supported" : "contradicted", evidence_id: proofVideoId, actual: region };
-    }
+    case "proof_region":
+      return decideCountry(store, handle, proofVideoId, String(check.value));
   }
+}
+
+/**
+ * A country limit means where the creator is based: decided on the home country when the evidence holds
+ * one, and on the proof video's region otherwise. The criterion names the fact that decided it.
+ */
+function decideCountry(store: EvidenceStore, handle: string, proofVideoId: string, asked: string): Decided {
+  const home = store.getCountry(handle)?.country ?? null;
+  const state = (actual: string | null): CriterionState => (actual === null ? "unknown" : actual === asked ? "supported" : "contradicted");
+  if (home !== null) return { criterion: basedIn(asked), state: state(home), evidence_id: `@${handle}`, actual: home, basis: "home" };
+  const region = store.getVideo(proofVideoId)?.region?.toUpperCase() ?? null;
+  return { criterion: postedFrom(asked), state: state(region), evidence_id: proofVideoId, actual: region, basis: "video" };
 }

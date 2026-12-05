@@ -62,6 +62,7 @@ describe("the display object (round 4, A1)", () => {
       "Planned the next steps",
       "Read the words of a video by @amber",
       "Planned the next steps",
+      "Read where the creators in the answer are based",
       "Wrote the answer",
       "Checked the answer against the evidence",
       "Checked the text for contact details",

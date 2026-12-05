@@ -1,6 +1,6 @@
 import type { DroppedClaim } from "../answer.ts";
 import type { EvidenceStore } from "../evidence.ts";
-import { checkLabel, decideCheck, regionName, type Check, type Decided } from "./checks.ts";
+import { basedIn, checkLabel, countryInText, decideCheck, postedFrom, type Check, type Decided } from "./checks.ts";
 import { resolveEvidence } from "./evidenceRef.ts";
 import type { FinishCreator, FinishCriterion } from "./parse.ts";
 
@@ -32,7 +32,7 @@ export const TOPIC_CRITERION = "On the topic the question asks about";
 
 /** The claim the verifier reads for each close creator: the question's topic, its limits left to the code. */
 export function topicClaim(question: string): string {
-  return `Leaving aside follower counts, views, how recently and where a video was posted (the code checks those separately), the cited evidence shows this creator posted about what this question asks for: "${question}"`;
+  return `Leaving aside follower counts, views, how recently a video was posted, and where the creator is based or a video was posted (the code decides those separately), the cited evidence shows this creator posted about what this question asks for: "${question}"`;
 }
 
 /** Whether the answer shows close creators: fewer exact creators than the question asked for, or none when it named no number. */
@@ -42,7 +42,7 @@ export function closeShown(exact: number, wanted: number | null): boolean {
 
 const fmt = (n: number): string => n.toLocaleString("en-US");
 
-function measured(check: Check, actual: number | string): string {
+function measured(check: Check, actual: number | string, basis: Decided["basis"]): string {
   switch (check.kind) {
     case "followers_at_most":
     case "followers_at_least":
@@ -52,13 +52,17 @@ function measured(check: Check, actual: number | string): string {
     case "proof_posted_within_days":
       return `proof video posted ${Number(actual) === 1 ? "1 day" : `${fmt(Number(actual))} days`} ago`;
     case "proof_region":
-      return `proof video region ${regionName(String(actual))}`;
+      return basis === "home" ? basedIn(String(actual)) : postedFrom(String(actual));
   }
 }
 
-/** The limit missed, worded as the criteria line words it, with the measured value against it. */
+/**
+ * The limit missed, with the measured value against it: worded as the criteria line words the limit, and
+ * for a country limit naming the fact that decided it and the country asked for.
+ */
 export function missLabel(check: Check, decided: Decided): string {
-  return `${measured(check, decided.actual ?? "")}, asked for ${checkLabel(check)}`;
+  const asked = check.kind === "proof_region" ? countryInText(String(check.value)) : checkLabel(check);
+  return `${measured(check, decided.actual ?? "", decided.basis)}, asked for ${asked}`;
 }
 
 /**
@@ -94,7 +98,7 @@ export interface CloseFacts {
   exact: Set<string>;
 }
 
-type Admitted = { ok: true; creator: CloseCreator; distance: number | null } | { ok: false; reason: string };
+type Admitted = { ok: true; creator: CloseCreator; distance: number | null } | { ok: false; reason: string } | { ok: "meets"; creator: FinishCreator };
 
 function admit(f: CloseFacts, c: FinishClose): Admitted {
   const proof = f.store.getVideo(c.proof_video_id);
@@ -109,11 +113,14 @@ function admit(f: CloseFacts, c: FinishClose): Admitted {
   if (unknown) return { ok: false, reason: `"${checkLabel(unknown.check)}" could not be decided` };
   const misses = asked.filter((x) => x.d.state === "contradicted");
   const miss = misses[0];
-  if (misses.length !== 1 || !miss) return { ok: false, reason: `it misses ${misses.length} of the question's limits, not exactly one` };
   const criteria: FinishCriterion[] = [
     { criterion: TOPIC_CRITERION, state: "supported", evidence_id: evidenceId, check: null },
     ...decided.map((x) => ({ criterion: x.d.criterion, state: x.d.state, evidence_id: x.d.evidence_id, check: x.check })),
   ];
+  // Named as close on where a video was posted, and the home country shows the creator meets every limit.
+  const basedThere = asked.some((x) => x.d.basis === "home");
+  if (misses.length === 0 && basedThere) return { ok: "meets", creator: { handle: c.handle, proof_video_id: c.proof_video_id, criteria } };
+  if (misses.length !== 1 || !miss) return { ok: false, reason: `it misses ${misses.length} of the question's limits, not exactly one` };
   return { ok: true, creator: { handle: c.handle, proof_video_id: c.proof_video_id, evidence_id: evidenceId, criteria, missed: missLabel(miss.check, miss.d) }, distance: missDistance(miss.check, miss.d) };
 }
 
@@ -121,20 +128,24 @@ function admit(f: CloseFacts, c: FinishClose): Admitted {
  * The close creators the code admits from the agent's nominations, nearest to the limit it misses
  * first and otherwise in the agent's order (see missDistance): each misses exactly one
  * of the question's limits and meets every other one with a decided value (an assumption is not a
- * limit to be close to), has a proof video of its own, and cites text of its own for the topic. The
- * rest are listed with why, for the private record only: a refused nomination never fails a finish.
+ * limit to be close to), has a proof video of its own, and cites text of its own for the topic. A
+ * nominee whose home country shows it misses none is in `meets`, to be listed with the topic as its
+ * claim, verified like any listed creator's. The rest are listed with why, for the private record
+ * only: a refused nomination never fails a finish.
  */
-export function admitClose(f: CloseFacts, nominated: FinishClose[]): { close: CloseCreator[]; notes: DroppedClaim[] } {
+export function admitClose(f: CloseFacts, nominated: FinishClose[]): { close: CloseCreator[]; meets: FinishCreator[]; notes: DroppedClaim[] } {
   const close: { creator: CloseCreator; distance: number | null }[] = [];
+  const meets: FinishCreator[] = [];
   const notes: DroppedClaim[] = [];
   const seen = new Set<string>();
   for (const c of nominated) {
     if (f.exact.has(c.handle) || seen.has(c.handle)) continue;
     seen.add(c.handle);
     const done = admit(f, c);
-    if (done.ok) close.push(done);
+    if (done.ok === "meets") meets.push(done.creator);
+    else if (done.ok) close.push(done);
     else notes.push({ claim: `close @${c.handle}`, reason: `not shown as close: ${done.reason}` });
   }
   close.sort((a, b) => nearer(a.distance, b.distance));
-  return { close: close.map((c) => c.creator), notes };
+  return { close: close.map((c) => c.creator), meets, notes };
 }

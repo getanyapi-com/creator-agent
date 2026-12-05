@@ -36,8 +36,8 @@ describe("every listed creator's profile is read before the limits are checked (
     const step = out.trace.flatMap((t) => t.toolCalls).find((c) => c.name === LOOK_UP);
     expect(step?.costUsd).toBeGreaterThan(0);
     expect(step?.result).toMatchObject({ profiles: { amber: "fetched" }, read: 1 });
-    const shown = toDisplay(out).steps.find((s) => s.label === "Read the follower counts of the creators in the answer");
-    expect(shown).toMatchObject({ failed: false, detail: "1 profile read" });
+    const shown = toDisplay(out).steps.find((s) => s.label === "Read the follower counts and home countries of the creators in the answer");
+    expect(shown).toMatchObject({ failed: false, detail: "1 profile read, 0 countries found" });
     expect(shown?.costUsd).toBeGreaterThan(0);
   });
 

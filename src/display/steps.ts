@@ -84,10 +84,26 @@ function wording(call: TraceToolCall, clean: QueryCleaner, authorOf: AuthorOf): 
       return { kind: "watch", label: `Watched a video by ${videoCreator(args.video, authorOf)}`, ok, failed: "The video could not be watched" };
     }
     case LOOK_UP:
-      return { kind: "check", label: "Read the follower counts of the creators in the answer", ok: count(r.read, "profile read", "profiles read"), failed: "No profile could be read" };
+      return lookUpWording(r);
     default:
       return { kind: "answer", label: r.accepted === true ? "Wrote the answer" : "Sent the answer back to fix its claims", ok: null, failed: "Sent the answer back to fix its claims" };
   }
+}
+
+/** The lookup's wording, by what it read: profiles (a step saved before 2026-12-05 read only these), countries, or both. */
+export const LOOK_UP_LABELS = {
+  profiles: "Read the follower counts of the creators in the answer",
+  countries: "Read where the creators in the answer are based",
+  both: "Read the follower counts and home countries of the creators in the answer",
+} as const;
+
+function lookUpWording(r: Record<string, unknown>): Wording {
+  const profiles = r.profiles !== undefined;
+  const countries = r.countries !== undefined;
+  const label = LOOK_UP_LABELS[profiles && countries ? "both" : countries ? "countries" : "profiles"];
+  const ok = [profiles ? count(r.read, "profile read", "profiles read") : null, countries ? count(r.countries_found, "country found", "countries found") : null].filter(Boolean).join(", ");
+  const failed = profiles && countries ? "Nothing could be read" : countries ? "No country could be read" : "No profile could be read";
+  return { kind: "check", label, ok: ok || null, failed };
 }
 
 /** One tool call as a step. */

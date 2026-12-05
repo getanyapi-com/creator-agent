@@ -29,7 +29,7 @@ const checkItems = {
 const checks = {
   type: "array",
   description:
-    "Every requirement about follower count, proof video views, how recent the proof video is, or the proof video's region, declared once for the whole answer; at most one per kind. The code applies each to every creator: one who misses a check from the question is left out and counted, one who misses an assumed check stays, marked. The code writes these thresholds in the answer for you.",
+    "Every requirement about follower count, proof video views, how recent the proof video is, or the country the creator is based in (proof_region: the code decides it from the account's home country when it finds one, and from the proof video's region otherwise), declared once for the whole answer; at most one per kind. The code applies each to every creator: one who misses a check from the question is left out and counted, one who misses an assumed check stays, marked. The code writes these thresholds in the answer for you.",
   items: checkItems,
 };
 
