@@ -11,7 +11,7 @@ import type { DisplayRun } from "./live/displayTypes";
 import { houseKinds, RunSpend, writeSpend, type SpendRow, type SpendSnapshot } from "./live/houseSpend";
 import { liveProgress } from "./live/liveSteps";
 import { retryMediaMark, saveMedia, savedMedia } from "./live/media";
-import { endRun, logWriteFailure, retryEnd, retryEnds } from "./live/runEnd";
+import { endRun, logRunFailure, logWriteFailure, retryEnd, retryEnds } from "./live/runEnd";
 import { runServices, trackSpend } from "./live/services";
 import { askedRuns, claimMediaSave, finishedRuns, markRemoved, newRunId, readRecord, readStoredRun, saveProgress, type RunMeta, type StoredRun } from "./live/store";
 import { walletFetch, type WalletStop } from "./wallet/walletFetch";
@@ -78,7 +78,8 @@ async function execute(meta: RunMeta, askerId: string, tier: Tier): Promise<void
     await endRun(meta.id, { status: "done", error: null, walletStop: walletStop(), record: output satisfies RunOutput, display }, rows(), async () => {
       void saveMedia(meta.id, display).catch(() => undefined);
     });
-  } catch {
+  } catch (err) {
+    logRunFailure(meta.id, err);
     await writes;
     await failedFor(meta.id, FAILED, lastSpent(progress), rows(), walletStop());
   }

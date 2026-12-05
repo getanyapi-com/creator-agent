@@ -1,4 +1,5 @@
 import { DrizzleQueryError } from "drizzle-orm";
+import { stripContacts } from "../../../../src/contacts.ts";
 import { db } from "@/db";
 import { writeSpend, type SpendRow } from "./houseSpend";
 import { finishRun } from "./store";
@@ -14,6 +15,21 @@ function reason(err: unknown): string {
 /** Logs a failed write of a live run on the server, by run id and what was being written. */
 export function logWriteFailure(runId: string, write: "progress" | "spend" | "end" | "give-back", err: unknown): void {
   console.error(`live run ${runId}: the ${write} write failed: ${reason(err)}`);
+}
+
+/**
+ * Logs on the server why a run failed with an exception, by run id: the error's message with every contact detail
+ * removed, since a message can quote what it failed on (a JSON parse error quotes the text), and its stack frames,
+ * which name only code. No key reaches an error message: keys travel only in request headers.
+ */
+export function logRunFailure(runId: string, err: unknown): void {
+  if (err instanceof Error) {
+    const head = String(err);
+    const frames = err.stack?.startsWith(head) ? err.stack.slice(head.length) : "";
+    console.error(`live run ${runId} failed: ${stripContacts(head, "user").clean}${frames}`);
+  } else {
+    console.error(`live run ${runId} failed: a thrown ${typeof err}, not an Error`);
+  }
 }
 
 /** Runs this process could not end, each with the attempt that ends it. */
