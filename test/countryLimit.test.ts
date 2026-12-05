@@ -118,4 +118,14 @@ describe("a country limit is decided on where the creator is based, else on the 
     const { llm } = await run(api, [search(), finish("f", [["amber", "721"]])], "Find pottery creators");
     expect(llm.verifierRequests.some((r) => String(r.messages[1]?.content).includes('"home_country":"GB"'))).toBe(true);
   });
+
+  it("accepts a finish whose only creator is a close nominee its home country shows meets every limit", async () => {
+    const api = tiktok({ amber: "US" }, []);
+    const onlyClose = () => [toolCall("f", "finish", { answer: "", close: [{ handle: "amber", proof_video_id: "731", evidence_id: "731" }] })];
+    const { out } = await run(api, [inspect, onlyClose]);
+    expect(out.answer.finishedBy).toBe("model");
+    expect(out.answer.creators.map((c) => c.handle)).toEqual(["amber"]);
+  });
 });
+
+const inspect = () => [toolCall("i", "inspect_creator", { handle: "amber" })];

@@ -214,7 +214,8 @@ function checkAgain(session: Session, fallback: NonNullable<FinishState["fallbac
 
 async function handleFinish(session: Session, parsed: FinishArgs, contactsRemoved: number, noMoreTurns: boolean, state: FinishState): Promise<Record<string, unknown>> {
   const checked = checkFinish(session, parsed);
-  if (isEmptyFinish({ ...parsed, close: checked.kept.close })) {
+  // Validation can move a close nominee into creators, so both lists are judged as it kept them.
+  if (isEmptyFinish({ ...parsed, creators: checked.kept.creators, close: checked.kept.close })) {
     state.rejectedOnce = true;
     return { accepted: false, error: "the finish was empty: write the answer and call finish again" };
   }
