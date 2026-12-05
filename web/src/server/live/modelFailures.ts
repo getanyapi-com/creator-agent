@@ -1,11 +1,25 @@
-import { ModelCallError, type ChatModel } from "../../../../src/llm.ts";
+import type { ChatModel } from "../../../../src/llm.ts";
 import type { Services } from "../../../../src/index.ts";
 
-/** One model call of a run that failed: the model, the core's reason (an HTTP status and error code, or why nothing answered) and the service's answer. */
+/** One model call of a run that failed: the model, and what failed, in words that hold no text from outside. */
 export interface ModelFailure {
   model: string;
   reason: string;
-  body: string;
+}
+
+/**
+ * A refused call's reason as the core writes it, `HTTP <status> <code>`, its code kept only when made of ASCII
+ * letters, digits, `_`, `-` and `.`: such a string has nothing to decode, so removing secrets and contacts from it holds.
+ */
+const REFUSED = /^HTTP \d+(?: [A-Za-z0-9_.-]+)?$/;
+
+/**
+ * Why a model call failed, fit for the server log: its status and safe error code, never the service's text. A call
+ * with no HTTP answer may have been billed, so its run never ends as could-not-start; it is named only by that kind.
+ */
+function failureReason(err: unknown): string {
+  const message = err instanceof Error ? err.message : "";
+  return REFUSED.test(message) ? message : "no HTTP answer";
 }
 
 /**
@@ -17,7 +31,7 @@ export function watchModelFailures(services: Services): { services: Services; fa
   const llm: ChatModel = {
     complete: (model, request) =>
       services.llm.complete(model, request).catch((err: unknown) => {
-        failures.push({ model, reason: err instanceof Error ? err.message : String(err), body: err instanceof ModelCallError ? err.body : "" });
+        failures.push({ model, reason: failureReason(err) });
         throw err;
       }),
   };

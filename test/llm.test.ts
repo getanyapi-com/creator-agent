@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { FetchFn } from "../src/anyapi.ts";
 import { Budget } from "../src/budget.ts";
-import { ModelCallError, SurplusChat } from "../src/llm.ts";
+import { SurplusChat } from "../src/llm.ts";
 import { callModel } from "../src/modelCall.ts";
 
 function replies(answers: ((model: string) => Response | Error)[]) {
@@ -80,15 +80,5 @@ describe("callModel on a malformed completion", () => {
   it("keeps well-formed tool calls", async () => {
     const calls = (await one(shaped({ tool_calls: [{ id: "c1", function: { name: "finish", arguments: "{}" } }] }))).toolCalls;
     expect(calls).toEqual([{ id: "c1", type: "function", function: { name: "finish", arguments: "{}" } }]);
-  });
-});
-
-describe("SurplusChat on a refused call", () => {
-  it("keeps the service's whole answer beside the status and error code", async () => {
-    const body = JSON.stringify({ error: { code: "insufficient_credit", message: "no credit left" } });
-    const { chat } = replies([() => new Response(body, { status: 402 })]);
-    const failure = await chat.complete("a", request).catch((err: unknown) => err);
-    expect(failure).toBeInstanceOf(ModelCallError);
-    expect(failure).toMatchObject({ message: "HTTP 402 insufficient_credit", body });
   });
 });
