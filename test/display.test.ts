@@ -120,6 +120,11 @@ describe("the contact gate (round 4, A2)", () => {
     expect(clean(["@amber, whose"])).toBe("The strongest is [removed] mug glazes well.");
   });
 
+  it("removes a scan span that carries two held mentions, such as a quoted-local-part address", () => {
+    const clean = gateCleaner({ path: "model", reason: null, removed: ['"@amber"@studio.ai'], call: null }, new Set(["amber", "studio.ai"]));
+    expect(clean("model", 'Email: "@amber"@studio.ai')).toBe("Email: [removed]");
+  });
+
   it("replaces every span the scan finds, in every string that holds it", async () => {
     const { display, model } = await run(gateFinding(["glazes"]));
     expect(model.gateRequests).toHaveLength(1);

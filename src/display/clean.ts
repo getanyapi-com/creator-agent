@@ -37,10 +37,11 @@ const escape = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const ONLY_PUNCTUATION = /^[\s\p{P}]*$/u;
 
 /**
- * Replaces every span the scan found, wherever it occurs, longest first, except where it is a mention
+ * Replaces every span the scan found, wherever it occurs, longest first, except where it is one mention
  * of a handle the run holds with only punctuation or spaces beside it: the scan once named "@handle"
  * (and later "@handle,") of the answer's own creator and the answer read "[removed]" (a2,
- * 2026-12-05). A span carrying anything else, such as an address beside the handle, goes whole.
+ * 2026-12-05). A span carrying anything else, such as an address beside the handle or a second
+ * mention ('"@amber"@studio.ai' is an email address), goes whole.
  */
 function removeSpans(text: string, spans: string[], handles: ReadonlySet<string>): string {
   return [...spans].sort((a, b) => b.length - a.length).reduce((t, span) => {
@@ -48,7 +49,7 @@ function removeSpans(text: string, spans: string[], handles: ReadonlySet<string>
     const onlyMention = (at: number, length: number): boolean => {
       const inside = mentions.filter(([start, end]) => start < at + length && end > at);
       const rest = inside.reduceRight((s, [start, end]) => s.slice(0, Math.max(0, start - at)) + s.slice(Math.max(0, end - at)), t.slice(at, at + length));
-      return inside.length > 0 && ONLY_PUNCTUATION.test(rest);
+      return inside.length === 1 && ONLY_PUNCTUATION.test(rest);
     };
     return t.replace(new RegExp(escape(span), "gi"), (match: string, at: number) => (onlyMention(at, match.length) ? match : CONTACT_PLACEHOLDER));
   }, text);
