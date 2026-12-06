@@ -146,7 +146,7 @@ export const RESEARCH_TOOLS: ToolSpec[] = [
   tool("read_transcript", `What is said in one video, or 'no captions'. Costs ${TRANSCRIPT_USD}.`, { video }, ["video"]),
   tool(
     "inspect_video",
-    `A video model watches one video: timestamped observations and on-screen text, and separately a guess at why it worked. Slow (up to a minute). Costs about ${WATCH_USD}.`,
+    `A video model watches and listens to one video: timestamped observations and on-screen text, and separately a guess at why it worked. Costs about ${WATCH_USD}.`,
     { video },
     ["video"],
   ),

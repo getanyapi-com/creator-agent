@@ -50,22 +50,14 @@ export function bytesBoundUsd(prices: ModelPrices, models: string[], bytes: numb
 }
 
 /**
- * Video and audio tokens billed per second of video, by watcher. Qwen on the downscaled copy, measured
- * on 2026-11-20 (prompt_tokens_details): 1,982 video + 58 audio tokens for 8 s (255/s), 227 to 232/s
- * from 30 to 150 s; on 2026-11-21 (round 4, B3, 19 calls) 227 to 233/s. Muse on the same copy, measured
- * on 2026-12-06 (5 videos, 10 to 157 s): 164 to 175/s. The highest of each is its allowance.
+ * Video and audio tokens billed per second of the downscaled copy, by watcher; the highest measured is
+ * each one's allowance. Gemini, measured on 2026-12-06 (3 videos, 10 to 157 s): 91.9 to 98.2/s. Muse,
+ * measured on 2026-12-06 (5 videos, 10 to 157 s): 164 to 175/s.
  */
-export const QWEN_VIDEO_TOKENS_PER_SECOND = 255;
+export const GEMINI_VIDEO_TOKENS_PER_SECOND = 99;
 export const MUSE_VIDEO_TOKENS_PER_SECOND = 175;
 /** The shortest measured video; below it the per-second rate was not measured, so shorter ones count as this long. */
 const MIN_VIDEO_SECONDS = 8;
-/**
- * Qwen's output is not capped by `max_tokens` and its reasoning cannot be switched off (tried
- * `reasoning.enabled: false` and `effort: none`). The most it billed over every measured call is the
- * hold: 5,983 tokens over eight calls on 2026-11-20, and 12,159 (an 89 s video) over 19 on
- * 2026-11-21 (round 4, B3). An observed maximum, not a guarantee; above it is house cost.
- */
-export const QWEN_OUTPUT_HOLD_TOKENS = 12_159;
 
 /** The most one video call can bill, known before it runs, from the video's length, the text sent and the output held. */
 export function videoBoundUsd(prices: ModelPrices, model: string, textBytes: number, seconds: number, outputTokens: number, tokensPerSecond: number): number {

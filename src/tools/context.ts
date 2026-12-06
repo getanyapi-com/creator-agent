@@ -6,7 +6,7 @@ import type { Check } from "../finish/checks.ts";
 import type { ChatModel } from "../llm.ts";
 import type { ModelPrices } from "../modelCost.ts";
 
-/** The two video models: Qwen watches a downscaled copy first; Muse the same copy when Qwen fails. */
+/** The two video models: Gemini watches a downscaled copy first (`image_url`); Muse the same copy (`video_url`) when Gemini fails. */
 export interface VideoModels {
   primary: string;
   fallback: string;

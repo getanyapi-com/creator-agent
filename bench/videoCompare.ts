@@ -85,7 +85,8 @@ async function contactSheets(file: string, seconds: number, dir: string, id: str
 
 /**
  * Downloads each chosen video once, then has the primary and the fallback watcher each watch the same
- * downscaled copy, as in the agent. The transcript is saved beside them for checking the answers.
+ * downscaled copy in the part shape each takes in the agent: `image_url` for the primary, `video_url`
+ * for the fallback. The transcript is saved beside them for checking the answers.
  */
 export async function videoCompare(only: string[]): Promise<string> {
   const key = readKey("ANYAPI_KEY_FILE");
@@ -112,10 +113,11 @@ export async function videoCompare(only: string[]): Promise<string> {
     const seconds = (await probeSeconds(file.bytes)) ?? 0;
     await contactSheets(`${path}/${v.id}.mp4`, seconds, path, v.id);
     const small = await downscaleVideo(file.bytes);
-    const parts: ContentPart[] = [{ type: "text", text: WATCH_PROMPT }, { type: "video_url", video_url: { url: dataUrl(small) } }];
+    const smallUrl = dataUrl(small);
+    const prompt: ContentPart = { type: "text", text: WATCH_PROMPT };
     const done = await Promise.all([
-      call(llm, v.id, "primary-small", VIDEO_MODELS.primary, parts, MODEL_MAX_TOKENS),
-      call(llm, v.id, "fallback-small", VIDEO_MODELS.fallback, parts, MODEL_MAX_TOKENS),
+      call(llm, v.id, "primary-small", VIDEO_MODELS.primary, [prompt, { type: "image_url", image_url: { url: smallUrl } }], MODEL_MAX_TOKENS),
+      call(llm, v.id, "fallback-small", VIDEO_MODELS.fallback, [prompt, { type: "video_url", video_url: { url: smallUrl } }], MODEL_MAX_TOKENS),
     ]);
     const meta = { video: v.id, author: v.author, seconds, originalBytes: file.bytes.byteLength, smallBytes: small?.byteLength ?? 0, spokenHook: v.spokenHook };
     writeFileSync(`${path}/${v.id}-meta.json`, JSON.stringify(meta, null, 2));

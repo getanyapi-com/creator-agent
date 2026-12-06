@@ -3,16 +3,8 @@ import type { Observation } from "../evidence.ts";
 import { MODEL_MAX_TOKENS, MODEL_TIMEOUT_MS } from "../limits.ts";
 import type { ChatModel, ChatRequest, ContentPart } from "../llm.ts";
 import { callModel } from "../modelCall.ts";
-import { MUSE_VIDEO_TOKENS_PER_SECOND, QWEN_OUTPUT_HOLD_TOKENS, QWEN_VIDEO_TOKENS_PER_SECOND, videoBoundUsd, type ModelPrices } from "../modelCost.ts";
+import { GEMINI_VIDEO_TOKENS_PER_SECOND, MUSE_VIDEO_TOKENS_PER_SECOND, videoBoundUsd, type ModelPrices } from "../modelCost.ts";
 
-/**
- * Qwen's limit on one video call, from round 4's measurement (B3, bench/video-compare.md): run with
- * the agent's model-call timeout as its limit on 19 videos of 12 to 177 s, it answered 18 times in 32
- * to 169 s (the slowest an 89 s video) and was cut once, on a 145 s video, at 180 s. The decision: wait for
- * Qwen "as long as it doesn't take an absurd amount of time"; the slowest answer fits this limit and
- * a shorter one would have cut it, so the limit stays the model-call timeout.
- */
-export const QWEN_TIMEOUT_MS = MODEL_TIMEOUT_MS;
 export const WATCH_PROMPT = `Watch this TikTok video. Report only what you can see or hear. Reply with valid JSON only:
 {"observations":[{"at":"0:00-0:03","what":"..."}],"on_screen_text":[{"at":"0:01","what":"exact text"}],
 "looked_at":"what you watched and listened to","hypothesis":"why this video may have done well, as a guess"}
@@ -35,28 +27,28 @@ export interface WatchInput {
   /** Makes the 360p copy both models watch. */
   downscale: () => Promise<Uint8Array | null>;
   seconds: number;
-  /** `primary` (Qwen) watches first; `fallback` (Muse) watches the same copy when Qwen does not answer. */
+  /** `primary` (Gemini) watches first; `fallback` (Muse) watches the same copy when Gemini does not answer. */
   models: { primary: string; fallback: string };
 }
 
 /**
- * Qwen on the downscaled copy first, and waited for (decided 2026-11-21). Muse on the same copy only
- * when Qwen errors, passes its limit or answers with something unreadable; with no downscaled copy
- * neither model watches. Both are asked for a JSON object. Qwen ignores `max_tokens`, so its call is
- * held at the largest output measured; anything it bills above that is house cost, never the
- * question's money. The video model necessarily sees and hears the video; what it writes is cleaned
+ * Gemini on the downscaled copy first, sent as an `image_url` part, the only shape the marketplace
+ * accepts video in for it (decided 2026-12-06). Muse on the same copy, sent as a `video_url` part, only
+ * when Gemini errors, passes the model-call timeout or answers with something unreadable; with no
+ * downscaled copy neither model watches. Both are asked for a JSON object and held at the agent's
+ * output limit. The video model necessarily sees and hears the video; what it writes is cleaned
  * by the caller before it is stored, shown or passed on.
  */
 export async function watchVideo(input: WatchInput): Promise<WatchOutput | { error: string }> {
   const small = await input.downscale().catch(() => null);
   if (!small) return { error: "no downscaled copy for the video model" };
   const errors: string[] = [];
-  const part: ContentPart = { type: "video_url", video_url: { url: dataUrl(small) } };
-  const first = { timeoutMs: QWEN_TIMEOUT_MS, maxTokens: MODEL_MAX_TOKENS, heldTokens: QWEN_OUTPUT_HOLD_TOKENS, tokensPerSecond: QWEN_VIDEO_TOKENS_PER_SECOND };
-  const out = await ask(input, input.models.primary, part, first, errors);
+  const url = dataUrl(small);
+  const first = { timeoutMs: MODEL_TIMEOUT_MS, maxTokens: MODEL_MAX_TOKENS, heldTokens: MODEL_MAX_TOKENS, tokensPerSecond: GEMINI_VIDEO_TOKENS_PER_SECOND };
+  const out = await ask(input, input.models.primary, { type: "image_url", image_url: { url } }, first, errors);
   if (out) return { ...out, fallbackReason: null };
   const second = { timeoutMs: MODEL_TIMEOUT_MS, maxTokens: MODEL_MAX_TOKENS, heldTokens: MODEL_MAX_TOKENS, tokensPerSecond: MUSE_VIDEO_TOKENS_PER_SECOND };
-  const fallback = await ask(input, input.models.fallback, part, second, errors);
+  const fallback = await ask(input, input.models.fallback, { type: "video_url", video_url: { url } }, second, errors);
   return fallback ? { ...fallback, fallbackReason: errors.join(" | ") } : { error: errors.join(" | ") };
 }
 
@@ -67,18 +59,21 @@ function dataUrl(bytes: Uint8Array): string {
 interface CallShape {
   timeoutMs: number;
   maxTokens: number;
-  /** Output tokens held: `maxTokens` for a model that respects it, the most measured for one that does not. */
+  /** Output tokens held against the budget before the call runs. */
   heldTokens: number;
   tokensPerSecond: number;
 }
 
 /**
- * A reply billed no more input tokens than the prompt text has bytes was given no video tokens: the
- * model did not receive the video. The earlier GLM fallback did this on 3 of 11 calls on 2026-11-21 (119 input tokens,
- * the prompt alone) and still answered, once with "No video content was accessible" as an observation.
+ * A reply billed no more input tokens than a third of the prompt's bytes was given no video tokens: the
+ * model did not receive the video. The earlier GLM fallback did this on 3 of 11 calls on 2026-11-21 (119
+ * input tokens for a 402-byte prompt, the prompt alone) and still answered, once with "No video content
+ * was accessible" as an observation. A third of the bytes sits above that prompt-only rate and below
+ * the prompt plus even 1 s of Gemini video (99 tokens/s measured, `GEMINI_VIDEO_TOKENS_PER_SECOND`);
+ * the full byte count would refuse a 3 to 4 s clip Gemini did watch.
  */
 function sawNoVideo(promptTokens: number | null | undefined): boolean {
-  return typeof promptTokens === "number" && promptTokens <= Buffer.byteLength(WATCH_PROMPT);
+  return typeof promptTokens === "number" && promptTokens <= Math.ceil(Buffer.byteLength(WATCH_PROMPT) / 3);
 }
 
 async function ask(input: WatchInput, model: string, part: ContentPart, shape: CallShape, errors: string[]): Promise<Omit<WatchOutput, "fallbackReason"> | null> {
