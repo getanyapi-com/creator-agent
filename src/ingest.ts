@@ -103,8 +103,8 @@ export function toCreatorRow(raw: Raw, handle: string, contacts: ContactStore, s
   if (h === null) return null;
   const sink = (found: Contact[]): void => contacts.add(h, found, "bio");
   const bio = cleanText(str(raw.bio), Infinity, sink);
-  // The profile link (`tiktok.profile`) is a contact, never evidence.
-  cleanText(str(raw.externalUrl), Infinity, sink);
+  // The profile link (`tiktok.profile`) is a contact, never evidence; the cleaner reads any http(s) address in it as a link.
+  cleanText(str(raw.externalUrl), Infinity, (found) => contacts.add(h, found, "profile_link"));
   return {
     handle: h,
     followers: followers(raw.followers),

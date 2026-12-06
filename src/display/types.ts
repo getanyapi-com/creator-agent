@@ -4,7 +4,8 @@ import type { CriterionState } from "../answer.ts";
  * The display object (round 4, A1): the only thing a web server may send to a browser or publish.
  * The code builds it from a finished run's private record. Every free-text string in it has passed
  * the contact gate (A2); every other field is a code-computed fact or a link the code builds. It
- * holds no bio text and no contact detail; `hasPublicEmail` says whether a Reveal has an email.
+ * holds no bio text and no contact detail; `hasPublicEmail` says whether a Reveal has an email, and
+ * `hasPublicContact` whether it has any contact detail.
  */
 export interface DisplayRun {
   question: string;
@@ -71,6 +72,8 @@ export interface DisplayCreator {
   paidLabelShare: number | null;
   /** True when an email was found in the creator's public bio; a Reveal returns it. */
   hasPublicEmail: boolean;
+  /** True when a Reveal has an email, a link in bio or a linked Instagram handle. Absent on runs saved before 2026-12-05. */
+  hasPublicContact?: boolean;
   proofVideo: DisplayVideo;
   criteria: DisplayCriterion[];
 }
@@ -174,4 +177,8 @@ export interface RevealedContact {
   handle: string;
   /** The email found in the creator's public bio or profile link, or null when there is none. */
   email: string | null;
+  /** The creator's link in bio: the profile link, else a web address written in the bio; null when there is none. */
+  linkInBio: string | null;
+  /** The Instagram handle the bio or profile link points to, lowercased without its @; null when there is none. */
+  instagram: string | null;
 }

@@ -81,7 +81,7 @@ describe("the display object (round 4, A1)", () => {
 
   it("gives a Reveal the email from the public bio, written plainly, and nothing found elsewhere", async () => {
     const { out } = await run();
-    expect(revealContact(out, "@Amber")).toEqual({ handle: "amber", email: "amber.pots@example.com" });
+    expect(revealContact(out, "@Amber")).toEqual({ handle: "amber", email: "amber.pots@example.com", linkInBio: null, instagram: null });
     const api = pottery("mugs, write to shop@example.com");
     const model = new ScriptedModel([() => [search], () => [toolCall("f", "finish", { answer: "Done." })]]);
     const captionOnly = await runAgent("q", { kind: "free" }, services(api.make, model));

@@ -1,8 +1,8 @@
 import type { Contact } from "./contacts.ts";
 import { normalizeHandle } from "./evidence.ts";
 
-/** Where a contact detail was found: the bio or profile link, a caption or hashtag, a transcript, or the video itself. */
-export type ContactSource = "bio" | "caption" | "transcript" | "video";
+/** Where a contact detail was found: the bio, the profile link, a caption or hashtag, a transcript, or the video itself. */
+export type ContactSource = "bio" | "profile_link" | "caption" | "transcript" | "video";
 
 export interface StoredContact extends Contact {
   source: ContactSource;
@@ -20,6 +20,11 @@ export function isEmail(c: Contact): boolean {
   return c.kind === "email" || /^mailto:/i.test(c.value);
 }
 
+/** Whether a contact is on the creator's own public profile: the bio or the profile link, never a caption, transcript or video. */
+export function onProfile(c: StoredContact): boolean {
+  return c.source === "bio" || c.source === "profile_link";
+}
+
 export class MemoryContactStore implements ContactStore {
   readonly #byCreator = new Map<string, StoredContact[]>();
 
@@ -28,8 +33,9 @@ export class MemoryContactStore implements ContactStore {
     this.#byCreator.set(key, [...(this.#byCreator.get(key) ?? []), ...contacts.map((c) => ({ ...c, source }))]);
   }
 
+  /** Whether the creator's bio or profile link holds an email. */
   hasEmail(handle: string): boolean {
-    return (this.#byCreator.get(normalizeHandle(handle)) ?? []).some(isEmail);
+    return (this.#byCreator.get(normalizeHandle(handle)) ?? []).some((c) => onProfile(c) && isEmail(c));
   }
 
   count(): number {

@@ -242,6 +242,7 @@ describe("what the video model writes", () => {
     expect(contactsIn(JSON.stringify(row))).toEqual([]);
     expect(contactsIn(JSON.stringify(shown))).toEqual([]);
     expect(contacts.count()).toBe(5);
-    expect(contacts.hasEmail("ann")).toBe(true);
+    // Kept privately, but an email seen in a video is not on the creator's profile, so it is no public email.
+    expect(contacts.hasEmail("ann")).toBe(false);
   });
 });

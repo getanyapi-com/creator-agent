@@ -89,6 +89,7 @@ function video(b: Builder, v: AnswerVideo): DisplayVideo {
 }
 
 function creator(b: Builder, c: AnswerCreator): DisplayCreator {
+  const contact = revealContact(b.run, c.handle);
   return {
     handle: c.handle,
     profileUrl: c.profileUrl,
@@ -101,7 +102,8 @@ function creator(b: Builder, c: AnswerCreator): DisplayCreator {
     proofVsUsualRatio: c.proofVsUsualRatio,
     postsPerWeek: c.postsPerWeek,
     paidLabelShare: c.paidLabelShare,
-    hasPublicEmail: revealContact(b.run, c.handle).email !== null,
+    hasPublicEmail: contact.email !== null,
+    hasPublicContact: contact.email !== null || contact.linkInBio !== null || contact.instagram !== null,
     proofVideo: video(b, c.proofVideo),
     criteria: c.criteria.map((k) => criterion(b, k)).filter((k): k is DisplayCriterion => k !== null),
   };
