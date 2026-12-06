@@ -1,3 +1,4 @@
+import type { RunOptions } from "../anyapi.ts";
 import { contactKey } from "../contactStore.ts";
 import type { Endpoint } from "../endpoints.ts";
 import { countryNameToIso2, creatorKey, validHandleFor, type Platform } from "../platform.ts";
@@ -62,9 +63,12 @@ function countryCode(platform: Platform, data: Record<string, unknown> | null): 
   return countryNameToIso2(value);
 }
 
+/** The look-up checks creators the answer already lists, so it spends from the question's budget, not a network's allowance. */
+const FINISH_LOOK_UP: RunOptions = { bypassAllowance: true };
+
 async function readCountry(ctx: ToolContext, c: Creator): Promise<void> {
   const key = creatorKey(c.platform, c.handle);
-  const res = await ctx.anyapi.run(COUNTRY[c.platform], { handle: c.handle });
+  const res = await ctx.anyapi.run(COUNTRY[c.platform], { handle: c.handle }, undefined, FINISH_LOOK_UP);
   if (!res.ok) {
     ctx.countryAttempts.set(key, res.refused ? "refused" : "failed");
     return;
@@ -87,7 +91,7 @@ const outcomes = <T extends string>(creators: Creator[], attempts: Map<string, T
  */
 export function lookUp(ctx: ToolContext, want: ToLookUp, startedMs: number): Promise<TraceToolCall> {
   return runTraced(ctx, LOOK_UP, JSON.stringify(want), startedMs, async (stepCtx): Promise<ToolResult> => {
-    const profileCalls = want.profiles.map((c) => readProfile(stepCtx, c.handle, c.platform));
+    const profileCalls = want.profiles.map((c) => readProfile(stepCtx, c.handle, c.platform, FINISH_LOOK_UP));
     const countryCalls = want.countries.map((c) => readCountry(stepCtx, c));
     await Promise.all([...profileCalls, ...countryCalls]);
     const profiles = outcomes(want.profiles, ctx.profileAttempts);

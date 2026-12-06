@@ -1,4 +1,4 @@
-import type { RunResult } from "../anyapi.ts";
+import type { RunOptions, RunResult } from "../anyapi.ts";
 import type { CreatorRow, VideoRow } from "../evidence.ts";
 import { listRows, toCreatorRow, toVideoRow } from "../ingest.ts";
 import { instagramListRows, toInstagramCreatorRow, toInstagramReelRow } from "../ingestInstagram.ts";
@@ -26,11 +26,11 @@ type Profile = { ok: true; creator: CreatorRow } | { ok: false; result: ToolResu
  * The creator's profile on its network: the one already read this run (by an earlier inspection or a finish's
  * lookup), or `tiktok.profile` / `instagram.profile`, its attempt remembered under the creator's key.
  */
-export async function readProfile(ctx: ToolContext, handle: string, platform: Platform): Promise<Profile> {
+export async function readProfile(ctx: ToolContext, handle: string, platform: Platform, options?: RunOptions): Promise<Profile> {
   const known = ctx.store.getCreator(handle, platform);
   if (known) return { ok: true, creator: known };
   const key = creatorKey(platform, handle);
-  const profile = await ctx.anyapi.run(platform === "tiktok" ? "tiktok.profile" : "instagram.profile", { handle });
+  const profile = await ctx.anyapi.run(platform === "tiktok" ? "tiktok.profile" : "instagram.profile", { handle }, undefined, options);
   if (!profile.ok) {
     ctx.profileAttempts.set(key, profile.refused ? "refused" : "failed");
     return { ok: false, result: callError(ctx, profile, { handle, platform }) };

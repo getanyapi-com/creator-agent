@@ -45,7 +45,7 @@ function meteredClient(client: DataClient, spend: Spender): DataClient {
     calls: client.calls,
     available: (endpoint) => client.available(endpoint),
     allowanceLeft: (platform) => client.allowanceLeft(platform),
-    run: (endpoint, input) => client.run(endpoint, input, spend),
+    run: (endpoint, input, _spender, options) => client.run(endpoint, input, spend, options),
   };
 }
 

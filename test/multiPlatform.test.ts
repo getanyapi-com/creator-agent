@@ -36,6 +36,9 @@ describe("the platforms a question names (Kevin, 2026-12-06)", () => {
     ["Creators on TikTok and Instagram who bake", ["tiktok", "instagram"]],
     ["TikTok and Reels creators who bake", ["tiktok", "instagram"]],
     ["Short-form video creators who bake", null],
+    ["Find pottery creators on Instagram only, not TikTok.", ["instagram"]],
+    ["Find pottery creators on TikTok, not Instagram.", ["tiktok"]],
+    ["Pottery creators without TikTok reels, on Instagram", ["instagram"]],
   ])("%j names %j", (question, platforms) => expect(detectQuestionPlatforms(question)).toEqual(platforms));
 
   const intakeRun = async (question: string, intake: (req: ChatRequest) => string) => {
@@ -51,6 +54,14 @@ describe("the platforms a question names (Kevin, 2026-12-06)", () => {
     expect(await intakeRun("Find short-form video creators who cook", () => "not json")).toEqual(["tiktok", "instagram"]);
     expect(await intakeRun("Find short-form video creators who cook", proposeLimitsOn(["tiktok", "instagram"]))).toEqual(["tiktok", "instagram"]);
     expect(await intakeRun("Find TikTok creators who cook", proposeLimitsOn(["tiktok", "instagram"]))).toEqual(["tiktok"]);
+  });
+
+  it("keeps a network the question rules out out of the run, whether the intake step reads it or fails", async () => {
+    for (const [question, only] of [["Find pottery creators on Instagram only, not TikTok.", "instagram"], ["Find pottery creators on TikTok, not Instagram.", "tiktok"]] as const) {
+      expect(await intakeRun(question, proposeLimitsOn([only]))).toEqual([only]);
+      expect(await intakeRun(question, () => "not json")).toEqual([only]);
+    }
+    expect(await intakeRun("Find pottery creators on Instagram, anything but TikTok", proposeLimitsOn(["instagram"]))).toEqual(["instagram"]);
   });
 
   it("offers account search and a platform choice only where they apply", () => {
@@ -150,6 +161,33 @@ describe("a free run's Instagram allowance (FREE_IG_BUDGET_USD)", () => {
     expect(out.answer.creators.map((c) => [c.handle, c.platform, c.followers])).toEqual([["clayig", "instagram", 700]]);
     expect(out.answer.budgetNote).toBe("Since you're on the free tier ($0.02 of Instagram research per question), I stopped after 10 searches and 1 creators checked; a larger budget would let me look further.");
     expect(endpoints(a).filter((e) => e.startsWith("tiktok."))).toEqual([]);
+  });
+});
+
+describe("the finish's country look-up on a free Instagram-only run with a country limit", () => {
+  const igSearches = () => Array.from({ length: 11 }, (_, i) => toolCall(`ig${i}`, "search_videos", { query: `pottery ${i}` }));
+  const runWith = async (country: string | null) => {
+    const a = fakeAnyApi({
+      "instagram.reels_search": (body) => ({ reels: [reel(`DX${String(body.query).replace(/\D/g, "").padStart(4, "0")}aaa`, "clayig")] }),
+      "instagram.profile": (body) => ({ handle: body.handle, followers: 700, bio: "clay" }),
+      "instagram.account_about": (body) => ({ username: body.handle, country }),
+    }, 0.01);
+    const script = [() => igSearches(), () => [toolCall("f", "finish", { answer: "A potter.", creators: [{ handle: "clayig", proof_video_id: "reel:DX0000aaa", criteria: [] }] })]];
+    const out = await runAgent("Find 3 US Instagram Reels pottery creators", { kind: "free" }, services(a.make, new ScriptedModel(script, 0.0002, verifierSaying("supported"), undefined, proposeLimitsOn(["instagram"]))));
+    return { a, out };
+  };
+
+  it("reads the listed creator's country from the question's budget after the research used Instagram's allowance", async () => {
+    const { a, out } = await runWith("United States");
+    expect(out.trace[0]?.toolCalls.filter((c) => c.result.platform_refused === "instagram")).toHaveLength(1);
+    expect(a.requests.filter((r) => r.endpoint === "instagram.account_about").map((r) => r.body.handle)).toEqual(["clayig"]);
+    expect(out.answer.creators[0]).toMatchObject({ handle: "clayig", platform: "instagram", homeCountry: "US" });
+  });
+
+  it("says a reel gives no posted-from country when the creator shares none", async () => {
+    const { out } = await runWith(null);
+    expect(out.answer.limitsNote).toContain("The creator listed has no known home country on Instagram, where reels do not say where they were posted, so that creator's country could not be confirmed.");
+    expect(out.answer.limitsNote).not.toContain("decided on where the proof video was posted");
   });
 });
 

@@ -46,9 +46,11 @@ export function WatchSidebar(props: Props) {
   const top = useRef<HTMLDivElement>(null);
   const facts = useRef<HTMLDivElement>(null);
   const details = useRef<HTMLDivElement>(null);
-  const [silent, setSilent] = useState(false);
+  // The video whose sound the browser kept off; a sound warning belongs to that video alone, so a reel shown after a muted TikTok video has none.
+  const [silentKey, setSilentKey] = useState<string | null>(null);
+  const silent = silentKey === playKey;
   const drag = useDrawerDrag(onClose);
-  const onSilent = useCallback((next: boolean) => setSilent(next), []);
+  const onSilent = useCallback((next: boolean) => setSilentKey(next ? playKey : null), [playKey]);
   const handle = item.creator?.handle ?? item.video.creator;
   const reveal = item.creator === null ? undefined : props.reveals[creatorKey(item.creator.platform, item.creator.handle)];
   const reel = item.video.platform === "instagram";

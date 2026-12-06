@@ -26,6 +26,15 @@ export interface CallLog {
   error: string | null;
 }
 
+export interface RunOptions {
+  /**
+   * Skips the network's allowance, so the call spends from the question's budget alone: only for the finish's
+   * look-up of creators the answer already lists, whose facts must not go unread because the research used the
+   * allowance. A network the question does not research is still refused.
+   */
+  bypassAllowance?: boolean;
+}
+
 /** What tools call data through: the session's client, or a view of it that meters one step. */
 export interface DataClient {
   readonly calls: CallLog[];
@@ -33,7 +42,7 @@ export interface DataClient {
   available(endpoint: Endpoint): boolean;
   /** What is left of a network's allowance; null when the network has none (a wallet run). */
   allowanceLeft(platform: Platform): number | null;
-  run(endpoint: Endpoint, input: Record<string, unknown>, spender?: Spender): Promise<RunResult>;
+  run(endpoint: Endpoint, input: Record<string, unknown>, spender?: Spender, options?: RunOptions): Promise<RunResult>;
 }
 
 /** The proof's per-call timeout (`client.py`, 120 s); a hung call is ended and reported as an error. */
@@ -100,14 +109,14 @@ export class AnyApiClient implements DataClient {
   /**
    * Runs one call, reserved and settled through `spender` (the question's budget unless a step meters it). A call
    * on a network with an allowance is reserved there first: its refusal leaves the question's budget untouched,
-   * and the question's refusal releases the allowance's reservation.
+   * and the question's refusal releases the allowance's reservation; `options` may skip the allowance.
    */
-  async run(endpoint: Endpoint, input: Record<string, unknown>, spender: Spender = this.#budget): Promise<RunResult> {
+  async run(endpoint: Endpoint, input: Record<string, unknown>, spender: Spender = this.#budget, options: RunOptions = {}): Promise<RunResult> {
     const platform = endpointPlatform(endpoint);
     if (this.#allowed && !this.#allowed.has(platform)) return { ok: false, refused: false, error: `${platform} is not enabled for this question` };
     const priceUsd = this.#prices[endpoint];
     if (priceUsd === null) return { ok: false, refused: false, error: `${endpoint} is unavailable: its source or price is not published` };
-    const allowance = this.#allowances[platform];
+    const allowance = options.bypassAllowance ? undefined : this.#allowances[platform];
     if (allowance && !allowance.reserve(priceUsd)) {
       return { ok: false, refused: true, platformRefused: platform, error: `budget: ${endpoint} costs $${priceUsd} and this question's ${platform} allowance is used up` };
     }

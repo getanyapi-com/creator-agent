@@ -111,10 +111,10 @@ function limitedClient(client: AnyApiClient, allowed: () => ReadonlySet<Platform
     calls: client.calls,
     available: (endpoint) => allowed().has(endpointPlatform(endpoint)) && client.available(endpoint),
     allowanceLeft: (platform) => client.allowanceLeft(platform),
-    run: (endpoint, input, spender) => {
+    run: (endpoint, input, spender, options) => {
       const platform = endpointPlatform(endpoint);
       if (!allowed().has(platform)) return Promise.resolve({ ok: false, refused: false, error: `${platform} is not part of this question` });
-      return run(() => client.run(endpoint, input, spender));
+      return run(() => client.run(endpoint, input, spender, options));
     },
   };
 }

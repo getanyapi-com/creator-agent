@@ -70,6 +70,8 @@ const PHONE_SEP = String.raw`[\s()./\p{Pd}\u2212\u00B7\u2022\u2027\u2219\u22C5\u
 const TIKTOK_LINK = /https:\/\/(?:www\.|m\.)?tiktok\.com\/@[A-Za-z0-9._]{2,24}(?:\/video\/\d+)?(?![\w/.])/gi;
 /** A link to one Instagram reel or post, as people paste it; kept only where `keepReelLinks` asks. */
 const INSTAGRAM_REEL_LINK = /https:\/\/(?:www\.)?instagram\.com\/(?:reel|reels|p)\/[A-Za-z0-9_-]{4,40}\/?(?![\w/.-])/gi;
+/** A reel's id as the run writes it, "reel:<shortcode>" ("reel:DX-1234567" holds no phone number); kept where `keepReelLinks` asks. */
+const REEL_ID = /\breel:[A-Za-z0-9_-]{4,40}(?![\w-])/gi;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 /** A TikTok or Instagram mention: @ and a handle of at most 30 characters (Instagram's limit), not ending in a dot. */
 export const MENTION = /(?<![\w@/])@([A-Za-z0-9._]{1,29}[A-Za-z0-9_])(?![\w]|\.\w)/g;
@@ -169,7 +171,7 @@ function notAPhone(match: string): boolean {
 
 export interface StripOptions {
   /**
-   * Keeps links to an Instagram reel or post in user text. Only for the user's question and a tool's `video`
+   * Keeps links to an Instagram reel or post, and "reel:<shortcode>" ids, in user text. Only for the user's question and a tool's `video`
    * argument: in scraped text (a bio, a caption, a transcript) an Instagram link is a contact detail.
    */
   keepReelLinks?: boolean;
@@ -200,7 +202,7 @@ export function stripContacts(
   };
   // TikTok links, and mentions of handles the run holds, are set aside under a private-use marker while the patterns run, then put back.
   if (source === "user") clean = clean.replace(TIKTOK_LINK, setAside);
-  if (source === "user" && options.keepReelLinks) clean = clean.replace(INSTAGRAM_REEL_LINK, setAside);
+  if (source === "user" && options.keepReelLinks) clean = clean.replace(INSTAGRAM_REEL_LINK, setAside).replace(REEL_ID, setAside);
   if (known.size) clean = clean.replace(MENTION, (m, h: string) => (known.has(h.toLowerCase()) ? setAside(m) : m));
   const contacts: Contact[] = [];
   for (const { kind, re, bare } of PATTERNS) {
@@ -213,6 +215,11 @@ export function stripContacts(
   }
   clean = clean.replace(/\uE000(\d+)\uE000/g, (_, i: string) => kept[Number(i)] ?? "");
   return { clean, contacts };
+}
+
+/** Where user text holds a link the cleaner keeps there: a TikTok profile or video, an Instagram reel, a "reel:<shortcode>" id. */
+export function keptLinkRanges(text: string): [number, number][] {
+  return [TIKTOK_LINK, INSTAGRAM_REEL_LINK, REEL_ID].flatMap((re) => [...text.matchAll(re)].map((m): [number, number] => [m.index, m.index + m[0].length]));
 }
 
 /** True when the text still holds anything the cleaner would remove. */
