@@ -24,8 +24,8 @@ export interface Scanner {
 export function displayTexts(run: RunOutput): string[] {
   const seen = new Set<string>();
   const clean = onceEach(runHandles(run));
-  buildDisplay(run, (_kind, raw) => {
-    const text = clean(raw);
+  buildDisplay(run, (kind, raw) => {
+    const text = clean(raw, kind);
     if (text.trim()) seen.add(text);
     return text;
   });

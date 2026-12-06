@@ -8,10 +8,10 @@ export const PROVIDER_CREDIT = "by AnyAPI";
 export const PRODUCT_NAME_WITH_PROVIDER = `${PRODUCT_NAME} ${PROVIDER_CREDIT}`;
 
 /** The one-line promise: the home page heading, the page description and the social preview all say it. */
-export const PROMISE = "Find TikTok creators by the videos that prove it.";
+export const PROMISE = "Find TikTok and Instagram creators by the videos that prove it.";
 
 /** What the page description adds to the promise. */
-export const DESCRIPTION = "Ask about TikTok creators and get answers with the videos that prove them.";
+export const DESCRIPTION = "Ask about TikTok and Instagram Reels creators and get answers with the videos that prove them.";
 
 /** Where the header's "by AnyAPI" lands, tagged so AnyAPI can see the visit came from here, as lurk tags its own. */
 export const ANYAPI_URL = `https://getanyapi.com/?utm_source=${PRODUCT_NAME}`;

@@ -1,5 +1,6 @@
 import type { DisplayCloseCreator, DisplayCreator, DisplayCriterion, DisplayRun, DisplaySection, DisplayVideo } from "@/server/live/displayTypes";
 import type { WalletStop } from "@/server/wallet/walletFetch";
+import { avatarName, coverName, creatorKey, instagramShortcode } from "./platform";
 import { replaySteps } from "./steps";
 import type { CreatorView, CriterionView, EvidenceView, PatternView, SectionView, ThreadView, Tier, VideoView } from "./types";
 
@@ -10,7 +11,7 @@ export interface ThreadSource {
   tier: Tier;
   walletStop: WalletStop | null;
   display: DisplayRun;
-  /** The URL of a saved image by name (avatar-<handle> or video-<id>), when one was saved. */
+  /** The URL of a saved image by name (`avatarName`, `coverName`), when one was saved. */
   media: (name: string) => string | undefined;
 }
 
@@ -21,13 +22,17 @@ interface Context {
   evidence: Record<string, EvidenceView>;
 }
 
+/** A link to a video named by id only: an Instagram reel's page, or a TikTok video's, under its creator when known. */
 function videoUrl(creator: string, id: string): string {
+  const shortcode = instagramShortcode(id);
+  if (shortcode !== null) return `https://www.instagram.com/reel/${shortcode}/`;
   return creator === "" ? `https://www.tiktok.com/video/${id}` : `https://www.tiktok.com/@${creator}/video/${id}`;
 }
 
 function toVideo(v: DisplayVideo, ctx: Context): VideoView {
   return {
     id: v.id,
+    platform: v.platform ?? "tiktok",
     url: v.url,
     creator: v.creator,
     views: v.views,
@@ -35,8 +40,8 @@ function toVideo(v: DisplayVideo, ctx: Context): VideoView {
     region: v.region,
     paidLabel: v.paidLabel,
     caption: v.caption,
-    captionOnTikTok: v.caption === null && ctx.patternsOnly,
-    thumbnailUrl: ctx.media(`video-${v.id}`),
+    captionOnPlatform: v.caption === null && ctx.patternsOnly,
+    thumbnailUrl: ctx.media(coverName(v.id)),
   };
 }
 
@@ -44,6 +49,7 @@ function toVideo(v: DisplayVideo, ctx: Context): VideoView {
 function bareVideo(id: string, ctx: Context): VideoView {
   return {
     id,
+    platform: instagramShortcode(id) === null ? "tiktok" : "instagram",
     url: videoUrl("", id),
     creator: "",
     views: null,
@@ -51,8 +57,8 @@ function bareVideo(id: string, ctx: Context): VideoView {
     region: null,
     paidLabel: null,
     caption: null,
-    captionOnTikTok: false,
-    thumbnailUrl: ctx.media(`video-${id}`),
+    captionOnPlatform: false,
+    thumbnailUrl: ctx.media(coverName(id)),
   };
 }
 
@@ -65,10 +71,12 @@ function toCriterion(k: DisplayCriterion, ctx: Context): CriterionView {
 }
 
 function toCreator(c: DisplayCreator, ctx: Context): CreatorView {
+  const platform = c.platform ?? "tiktok";
   return {
     handle: c.handle,
+    platform,
     profileUrl: c.profileUrl,
-    avatarUrl: ctx.media(`avatar-${c.handle}`),
+    avatarUrl: ctx.media(avatarName(platform, c.handle)),
     followers: c.followers,
     homeCountry: c.homeCountry ?? null,
     usualViews: c.usualViews,
@@ -91,9 +99,10 @@ function toClose(close: DisplayCloseCreator[] | undefined, ctx: Context): Sectio
   return { kind: "group", heading: CLOSE_HEADING, reason: null, creators: close.map((c) => ({ ...toCreator(c, ctx), missed: c.missed })), videos: [] };
 }
 
-/** A section as the core wrote it, its creators the same views as the thread's own. */
+/** A section as the core wrote it, its creators the same views as the thread's own, matched by network and handle. */
 function toSection(s: DisplaySection, creators: Map<string, CreatorView>, video: (id: string) => VideoView): SectionView {
-  return { kind: s.kind, heading: s.heading, reason: s.reason, creators: s.creators.flatMap((c) => creators.get(c.handle) ?? []), videos: s.videos.map((v) => video(v.id)) };
+  const shown = s.creators.flatMap((c) => creators.get(creatorKey(c.platform ?? "tiktok", c.handle)) ?? []);
+  return { kind: s.kind, heading: s.heading, reason: s.reason, creators: shown, videos: s.videos.map((v) => video(v.id)) };
 }
 
 /**
@@ -108,7 +117,7 @@ export function toThread({ id, askedAt, tier, walletStop, display: d, media }: T
   const video = (videoId: string): VideoView => videos.get(videoId) ?? bareVideo(videoId, ctx);
   const creators = d.creators.map((c) => toCreator(c, ctx));
   const patterns: PatternView[] = d.patterns.map((p) => ({ text: p.text, videos: p.videoIds.map(video) }));
-  const byHandle = new Map(creators.map((c) => [c.handle, c]));
+  const byCreator = new Map(creators.map((c) => [creatorKey(c.platform, c.handle), c]));
   return {
     id,
     question: d.question,
@@ -119,13 +128,13 @@ export function toThread({ id, askedAt, tier, walletStop, display: d, media }: T
     answer: d.answer,
     criteriaLine: d.criteriaLine,
     creators,
-    sections: d.sections.map((s) => toSection(s, byHandle, video)),
+    sections: d.sections.map((s) => toSection(s, byCreator, video)),
     close: toClose(d.close, ctx),
     patterns,
     assumptions: d.assumptions,
     limits: d.limitsSentences,
     budgetNote: d.budgetNote,
-    notFound: d.notFound,
+    notFoundByPlatform: d.notFoundByPlatform ?? d.notFound.map((handle) => ({ handle, platform: "tiktok" as const })),
     cost: { limitUsd: d.cost.limitUsd, totalUsd: d.cost.totalUsd, dataCalls: d.cost.dataCalls, modelTurns: d.cost.modelTurns, wallMs: d.cost.wallMs },
     steps: replaySteps(d.steps, d.cost.totalUsd),
     evidence: ctx.evidence,

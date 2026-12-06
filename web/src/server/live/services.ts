@@ -12,8 +12,8 @@ const WALLET_KEY = "set-per-call";
 /**
  * Live clients for one run, reserving each data call at the price the catalog publishes now, as the bench's
  * `liveServices` does from its key files. The models always run on the house Surplus key. Data runs on the
- * house AnyAPI key, or, given a wallet's fetch, on the asker's wallet; either way each call waits its turn under
- * the process's one DATA_CALLS_PER_MINUTE pace (`pacedFetch`).
+ * house AnyAPI key, or, given a wallet's fetch, on the asker's wallet; either way each TikTok call waits its turn
+ * under the process's one DATA_CALLS_PER_MINUTE pace and an Instagram call goes at once (`pacedFetch`).
  */
 export async function runServices(walletFetch: FetchFn | null = null): Promise<Services> {
   const { ANYAPI_HOUSE_API_KEY, SURPLUS_API_KEY } = config();

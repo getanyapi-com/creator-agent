@@ -28,7 +28,7 @@ function networkLines(allowed: ReadonlySet<Platform>): string {
   ];
   if (allowed.has("instagram")) {
     lines.push(
-      "- Instagram reels have ids reel:<shortcode>; cite them as reel:<shortcode>, t:reel:<shortcode> and w:reel:<shortcode>, and an Instagram creator's bio as @handle or ig:@handle. On Instagram, inspect_video is faster and cheaper than read_transcript: watch a reel, and read its transcript only when it is too long to watch. Instagram reels carry no country of their own; where a creator is based is read when the answer is checked, if the question limits country.",
+      "- Instagram reels have ids reel:<shortcode>; cite them as reel:<shortcode>, t:reel:<shortcode> and w:reel:<shortcode>, and an Instagram creator's bio as @handle or ig:@handle. On Instagram, inspect_video is faster and cheaper than read_transcript: watch a reel, and read its transcript only when it is too long to watch. Instagram reels carry no country of their own; where a creator is based is read when the answer is checked, if the question limits country. In answer text write 'Instagram Reels' or 'on Instagram', never 'Instagram' straight before a topic word ('Instagram pottery'), which reads as a handle and is removed.",
     );
   }
   if (both) lines.push("- The same handle on TikTok and Instagram can be two different people: give each creator in finish its platform, and write tt:@handle or ig:@handle in sections when a handle is on both.");

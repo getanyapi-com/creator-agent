@@ -2,6 +2,7 @@ import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import type { RefObject } from "react";
 import { formatCountry, formatFollowers } from "@/lib/format";
 import { Avatar } from "@/components/Avatar";
+import { PlatformMark } from "@/components/PlatformMark";
 import type { WatchItem } from "./WatchContext";
 
 interface Props {
@@ -27,10 +28,11 @@ export function WatchHeader({ item, index, total, onStep, onClose, closeRef }: P
       <Avatar handle={handle} src={creator?.avatarUrl} size={32} />
       <div className="min-w-0 flex-1 leading-tight">
         {handle === "" ? (
-          <p className="truncate text-small font-semibold">Video on TikTok</p>
+          <p className="truncate text-small font-semibold">{video.platform === "instagram" ? "Reel on Instagram" : "Video on TikTok"}</p>
         ) : (
-          <a href={creator?.profileUrl ?? video.url} target="_blank" rel="noreferrer" className="block truncate text-small font-semibold hover:underline">
-            @{handle}
+          <a href={creator?.profileUrl ?? video.url} target="_blank" rel="noreferrer" className="flex min-w-0 items-center gap-1.5 text-small font-semibold hover:underline">
+            <span className="truncate">@{handle}</span>
+            <PlatformMark platform={creator?.platform ?? video.platform} size={11} className="shrink-0 text-fg-muted" />
           </a>
         )}
         <p className="truncate text-small text-fg-muted" title={facts}>

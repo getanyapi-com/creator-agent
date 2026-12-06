@@ -46,7 +46,6 @@ describe("the platforms a question names (Kevin, 2026-12-06)", () => {
 
   it("keeps a single-platform question to its network even when the intake step fails, and researches both when the question names neither", async () => {
     expect(await intakeRun("Find Reels creators who cook", () => "not json")).toEqual(["instagram"]);
-    // The cleaner takes "Instagram pottery" for a handle; the platform is read from the question as asked.
     expect(await intakeRun("Find Instagram pottery creators", () => "not json")).toEqual(["instagram"]);
     expect(await intakeRun("Find TikTok creators who cook", () => "not json")).toEqual(["tiktok"]);
     expect(await intakeRun("Find short-form video creators who cook", () => "not json")).toEqual(["tiktok", "instagram"]);

@@ -1,9 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { creatorKey } from "@/data/platform";
 import type { EvidenceView } from "@/data/types";
 import type { RevealResult } from "@/lib/reveal";
-import type { WatchItem } from "./WatchContext";
+import type { RevealTarget, WatchItem } from "./WatchContext";
 import { WatchDetails } from "./WatchDetails";
 import { WatchFacts } from "./WatchFacts";
 import { WatchHeader } from "./WatchHeader";
@@ -26,8 +27,9 @@ interface Props {
   onClose: () => void;
   closeRef: RefObject<HTMLButtonElement | null>;
   evidence: Record<string, EvidenceView>;
+  /** Reveal results by `creatorKey`. */
   reveals: Record<string, RevealResult>;
-  onReveal: (handle: string) => void;
+  onReveal: (creator: RevealTarget) => void;
 }
 
 /**
@@ -48,6 +50,8 @@ export function WatchSidebar(props: Props) {
   const drag = useDrawerDrag(onClose);
   const onSilent = useCallback((next: boolean) => setSilent(next), []);
   const handle = item.creator?.handle ?? item.video.creator;
+  const reveal = item.creator === null ? undefined : props.reveals[creatorKey(item.creator.platform, item.creator.handle)];
+  const reel = item.video.platform === "instagram";
 
   useLayoutEffect(() => {
     const measure = () => onChrome((top.current?.offsetHeight ?? 0) + (facts.current?.offsetHeight ?? 0));
@@ -87,7 +91,7 @@ export function WatchSidebar(props: Props) {
     >
       {beside && detailsOpen && (
         <div aria-label="Details" className="min-h-0 shrink-0 overflow-y-auto overscroll-contain border-r" style={{ width: DETAILS_WIDTH }}>
-          <WatchDetails item={item} evidence={props.evidence} reveal={handle === "" ? undefined : props.reveals[handle]} onReveal={props.onReveal} />
+          <WatchDetails item={item} evidence={props.evidence} reveal={reveal} onReveal={props.onReveal} />
         </div>
       )}
       <div ref={scroller} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overscroll-contain">
@@ -99,7 +103,7 @@ export function WatchSidebar(props: Props) {
           <WatchPlayer
             key={playKey}
             video={item.video}
-            title={handle === "" ? "TikTok video" : `@${handle}'s video`}
+            title={handle === "" ? (reel ? "Instagram reel" : "TikTok video") : `@${handle}'s ${reel ? "reel" : "video"}`}
             width={layout.videoWidth}
             height={layout.videoHeight}
             onSilent={onSilent}
@@ -108,7 +112,7 @@ export function WatchSidebar(props: Props) {
         <div ref={facts} className="shrink-0">
           <WatchFacts
             item={item}
-            reveal={handle === "" ? undefined : props.reveals[handle]}
+            reveal={reveal}
             onReveal={props.onReveal}
             silent={silent}
             detailsOpen={beside ? detailsOpen : null}
@@ -117,7 +121,7 @@ export function WatchSidebar(props: Props) {
         </div>
         {!beside && (
           <div ref={details} aria-label="Details" className="shrink-0 border-t">
-            <WatchDetails item={item} evidence={props.evidence} reveal={handle === "" ? undefined : props.reveals[handle]} onReveal={props.onReveal} />
+            <WatchDetails item={item} evidence={props.evidence} reveal={reveal} onReveal={props.onReveal} />
           </div>
         )}
       </div>

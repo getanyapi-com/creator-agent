@@ -53,3 +53,26 @@ test("a recorded answer reveals a made-up example.com address, and no link or In
   const res = await POST(new Request("http://check.invalid/api/reveal", { method: "POST", body: JSON.stringify({ threadId: "claude-sub10k", handle: withEmail.handle, tier: "wallet" }) }));
   expect(await res.json()).toEqual({ kind: "revealed", email: placeholderEmail(withEmail.handle), linkInBio: null, instagram: null, placeholder: true });
 });
+
+// Phase 3 of TikTok + Instagram Reels (2026-12-06): one handle on both networks is two creators, so Reveal asks by network.
+test("the same handle on TikTok and Instagram reveals each network's own contacts, and only for a creator shown on it", async () => {
+  const both = {
+    contacts: {
+      [handle]: [{ source: "profile_link", kind: "link", value: "https://example.com/tiktok-shop" }],
+      [`instagram:${handle}`]: [{ source: "profile_link", kind: "link", value: "https://example.com/reels-shop" }],
+    },
+  };
+  const shown = (platform: string) => ({ handle, platform, hasPublicEmail: false, hasPublicContact: true });
+  const ask = (platform?: string) =>
+    POST(new Request("http://check.invalid/api/reveal", { method: "POST", body: JSON.stringify({ threadId: id, handle, platform, tier: "wallet" }) }));
+  await seedRun({ id, status: "done", display: { question: "Find creators", sections: [], creators: [shown("tiktok"), shown("instagram")], videos: [] }, record: both });
+  expect(await (await ask("instagram")).json()).toMatchObject({ kind: "revealed", linkInBio: "https://example.com/reels-shop", instagram: null });
+  expect(await (await ask("tiktok")).json()).toMatchObject({ kind: "revealed", linkInBio: "https://example.com/tiktok-shop" });
+  // A page loaded before Instagram sends no network: TikTok.
+  expect(await (await ask()).json()).toMatchObject({ kind: "revealed", linkInBio: "https://example.com/tiktok-shop" });
+  expect((await ask("youtube")).status).toBe(400);
+
+  await db().execute(sql`truncate runs`);
+  await seedRun({ id, status: "done", display: { question: "Find creators", sections: [], creators: [shown("tiktok")], videos: [] }, record: both });
+  expect(await (await ask("instagram")).json()).toEqual({ kind: "none" });
+});

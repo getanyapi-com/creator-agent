@@ -32,18 +32,32 @@ const FIXED = new Map<string, { ok: string; failed: string }>([
 /** What a step of these kinds is called should the core word one in a way not listed above. */
 const UNLISTED: Record<"check" | "answer", string> = { check: "Ran a check", answer: "Worked on the answer" };
 
+/**
+ * The network a search or creator step read, from the start of the core's code-written label ("Searched Instagram
+ * Reels for ...", "Looked at Instagram creator @..."), and whether a transcript or watch step was of a reel. Only
+ * these fixed openings are read, never the words after them.
+ */
+const onInstagram = (step: DisplayStep): boolean => step.label.startsWith("Searched Instagram Reels") || step.label.startsWith("Looked at Instagram creator ");
+const ofReel = (step: DisplayStep): boolean => / a reel by /.test(step.label);
+
+/** The core's code-written outcomes a live step keeps: only the ones that say why a step did not run, with no words of the run's. */
+const KEPT_DETAILS: ReadonlySet<string> = new Set(["Not run: Instagram allowance reached"]);
+
 function label(step: DisplayStep): string {
   const { kind, handle, failed } = step;
   const by = handle === null ? "" : ` by @${handle}`;
+  const what = ofReel(step) ? "a reel" : "a video";
   switch (kind) {
     case "search":
-      return "Searched TikTok";
-    case "creator":
-      return handle === null ? "Looked at a creator" : `Looked at @${handle}`;
+      return onInstagram(step) ? "Searched Instagram Reels" : "Searched TikTok";
+    case "creator": {
+      const who = onInstagram(step) ? "Instagram creator " : "";
+      return handle === null ? "Looked at a creator" : `Looked at ${who}@${handle}`;
+    }
     case "transcript":
-      return `Read a transcript${by}`;
+      return ofReel(step) ? `Read the transcript of a reel${by}` : `Read a transcript${by}`;
     case "watch":
-      return `Watched a video${by}`;
+      return `Watched ${what}${by}`;
     case "think":
       return failed ? "The model did not answer" : "Planned the next steps";
     case "answer":
@@ -55,7 +69,7 @@ function label(step: DisplayStep): string {
 }
 
 function liveStep(step: DisplayStep): DisplayStep {
-  return { ...step, label: label(step), detail: null };
+  return { ...step, label: label(step), detail: step.detail !== null && KEPT_DETAILS.has(step.detail) ? step.detail : null };
 }
 
 export function liveProgress(events: ProgressEvent[]): ProgressEvent[] {

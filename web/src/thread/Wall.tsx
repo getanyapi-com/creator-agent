@@ -1,6 +1,7 @@
 "use client";
 
 import { useWatchReveals } from "@/components/watch/WatchContext";
+import { creatorKey } from "@/data/platform";
 import type { SectionView } from "@/data/types";
 import { CreatorTile } from "@/thread/CreatorTile";
 
@@ -14,9 +15,10 @@ export function Wall({ section }: { section: SectionView }) {
   const { reveals, reveal } = useWatchReveals();
   return (
     <div className="grid grid-cols-2 gap-x-3 gap-y-6 @min-[592px]:grid-cols-3 @min-[720px]:grid-cols-4 @min-[976px]:grid-cols-5 @min-[976px]:gap-x-4">
-      {section.creators.map((creator) => (
-        <CreatorTile key={creator.handle} creator={creator} section={section} reveal={reveals[creator.handle]} onReveal={() => reveal(creator.handle)} />
-      ))}
+      {section.creators.map((creator) => {
+        const key = creatorKey(creator.platform, creator.handle);
+        return <CreatorTile key={key} creator={creator} section={section} reveal={reveals[key]} onReveal={() => reveal(creator)} />;
+      })}
     </div>
   );
 }

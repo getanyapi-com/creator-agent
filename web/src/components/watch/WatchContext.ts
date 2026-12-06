@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext } from "react";
+import type { Platform } from "@/data/platform";
 import type { CreatorView, VideoView } from "@/data/types";
 import type { RevealResult } from "@/lib/reveal";
 
@@ -13,6 +14,12 @@ export interface WatchItem {
   reason: string | null;
 }
 
+/** The creator a Reveal is for: the same handle on TikTok and Instagram is two creators. */
+export interface RevealTarget {
+  handle: string;
+  platform: Platform;
+}
+
 /** What a page that has the watch sidebar offers its covers and tiles. */
 export interface WatchApi {
   /** Adds a cover to the page's list of videos; returns how to take it off. */
@@ -20,9 +27,9 @@ export interface WatchApi {
   open: (id: string) => void;
   /** The cover whose video is in the sidebar, or null when it is closed. */
   watching: string | null;
-  /** What each creator's Reveal gave on this page, shared by the tiles and the sidebar. */
+  /** What each creator's Reveal gave on this page, by `creatorKey`, shared by the tiles and the sidebar. */
   reveals: Record<string, RevealResult>;
-  reveal: (handle: string) => void;
+  reveal: (creator: RevealTarget) => void;
 }
 
 export const WatchContext = createContext<WatchApi | null>(null);

@@ -3,6 +3,7 @@ import { CALL_TIMEOUT_MS } from "../../../../src/anyapi.ts";
 import { db } from "@/db";
 import { runMedia, runs } from "@/db/schema";
 import { within } from "@/server/within";
+import { avatarName, coverName } from "@/data/platform";
 import type { DisplayRun } from "./displayTypes";
 import { isRunId, markMediaSaved } from "./store";
 
@@ -31,8 +32,9 @@ interface Wanted {
 }
 
 /**
- * Every avatar and cover the display object links, close creators' included, named avatar-<handle> and video-<id>. The core has
- * already checked each link is https on a TikTok media host when it read the row (`src/ingest.ts`).
+ * Every avatar and cover the display object links, close creators' included, named by `avatarName` and `coverName`
+ * (avatar-<handle> and video-<id> on TikTok, avatar-ig-<handle> and video-ig-<shortcode> on Instagram). The core
+ * has already checked each link is https on a TikTok or Instagram media host when it read the row (`src/ingest.ts`).
  * A pattern's videos are among them; on a run saved before patterns carried rows, those have no cover to save.
  */
 function wanted(display: DisplayRun): Wanted[] {
@@ -41,10 +43,10 @@ function wanted(display: DisplayRun): Wanted[] {
     if (url && SAFE_NAME.test(name) && !items.some((item) => item.name === name)) items.push({ name, url });
   };
   for (const creator of [...display.creators, ...(display.close ?? [])]) {
-    add(`avatar-${creator.handle}`, creator.avatarUrl);
-    add(`video-${creator.proofVideo.id}`, creator.proofVideo.imageUrl);
+    add(avatarName(creator.platform ?? "tiktok", creator.handle), creator.avatarUrl);
+    add(coverName(creator.proofVideo.id), creator.proofVideo.imageUrl);
   }
-  for (const video of [...display.videos, ...display.patterns.flatMap((p) => p.videos ?? [])]) add(`video-${video.id}`, video.imageUrl);
+  for (const video of [...display.videos, ...display.patterns.flatMap((p) => p.videos ?? [])]) add(coverName(video.id), video.imageUrl);
   return items;
 }
 

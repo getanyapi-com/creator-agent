@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { AnswerText } from "@/components/AnswerText";
+import { platformName, PLATFORM_ORDER } from "@/data/platform";
 import type { ThreadView } from "@/data/types";
 import { formatDuration, formatUsd, plural } from "@/lib/format";
 
@@ -34,7 +35,10 @@ export function Notes({ thread }: { thread: ThreadView }) {
     thread.budgetNote,
   ].filter((note) => note !== null);
   const notes = [
-    thread.notFound.length > 0 && <Note key="nf" title="Looked up, but TikTok returned no profile" items={thread.notFound.map((handle) => `@${handle}`)} />,
+    ...PLATFORM_ORDER.map((platform) => {
+      const missing = thread.notFoundByPlatform.filter((c) => c.platform === platform);
+      return missing.length > 0 && <Note key={`nf-${platform}`} title={`Looked up, but ${platformName(platform)} returned no profile`} items={missing.map((c) => `@${c.handle}`)} />;
+    }),
     thread.assumptions.length > 0 && <Note key="as" title="Assumptions" items={thread.assumptions} />,
     limits.length > 0 && <Note key="li" title="What limited this answer" items={limits} />,
   ].filter((note) => note !== false);

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { creatorKey } from "@/data/platform";
 import type { FeedItem, OwnFeedItem } from "@/data/types";
 import { formatStamp, formatUsd, plural } from "@/lib/format";
 import { Avatar } from "@/components/Avatar";
@@ -30,8 +31,8 @@ export function QuestionTile({ item, href }: { item: FeedItem | OwnFeedItem; hre
         </span>
       ) : (
         <span className="grid grid-cols-3 gap-1.5">
-          {shown.map(({ handle, avatarUrl, proofThumbnailUrl }, index) => (
-            <Cover key={handle} src={proofThumbnailUrl} className="rounded-control" fallback={<Avatar handle={handle} src={avatarUrl} size={36} />}>
+          {shown.map(({ handle, platform, avatarUrl, proofThumbnailUrl }, index) => (
+            <Cover key={creatorKey(platform, handle)} src={proofThumbnailUrl} className="rounded-control" fallback={<Avatar handle={handle} src={avatarUrl} size={36} />}>
               {(onMedia) => (
                 <>
                   {index === shown.length - 1 && more > 0 && (

@@ -45,7 +45,7 @@ export function feedItem(t: ThreadView): FeedItem {
     askedAt: t.askedAt,
     creatorCount: t.creators.length,
     totalUsd: t.cost.totalUsd,
-    creators: t.creators.map((c) => ({ handle: c.handle, avatarUrl: c.avatarUrl, proofThumbnailUrl: c.proof?.thumbnailUrl })),
+    creators: t.creators.map((c) => ({ handle: c.handle, platform: c.platform, avatarUrl: c.avatarUrl, proofThumbnailUrl: c.proof?.thumbnailUrl })),
   };
 }
 

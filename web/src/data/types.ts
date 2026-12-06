@@ -1,15 +1,20 @@
 import type { LiveStatus } from "./live";
+import type { Platform } from "./platform";
 import type { SentenceLabel, StepKind } from "@/server/live/displayTypes";
 import type { WalletStop } from "@/server/wallet/walletFetch";
 
 export type { SentenceLabel, StepKind } from "@/server/live/displayTypes";
+export type { Platform } from "./platform";
 
 /** The view model the pages render. The adapter builds it from the core's display object, and nothing else. */
 export type Tier = "free" | "wallet";
 export type CriterionState = "supported" | "unknown" | "contradicted";
 
 export interface VideoView {
+  /** Digits on TikTok, "reel:<shortcode>" on Instagram. */
   id: string;
+  /** The network the video is on; TikTok on a thread saved before Instagram. */
+  platform: Platform;
   url: string;
   creator: string;
   views: number | null;
@@ -17,8 +22,8 @@ export interface VideoView {
   region: string | null;
   paidLabel: boolean | null;
   caption: string | null;
-  /** True when the core's contact check did not run and left the caption out; the post on TikTok has it. */
-  captionOnTikTok: boolean;
+  /** True when the core's contact check did not run and left the caption out; the post on its network has it. */
+  captionOnPlatform: boolean;
   /** A local copy of the video's cover, when one was saved for the fixture. */
   thumbnailUrl?: string;
 }
@@ -31,6 +36,8 @@ export interface CriterionView {
 
 export interface CreatorView {
   handle: string;
+  /** The network the creator is on; TikTok on a thread saved before Instagram. The same handle on both networks is two creators. */
+  platform: Platform;
   profileUrl: string;
   /** A local copy of the creator's avatar, when one was saved for the fixture. */
   avatarUrl?: string;
@@ -126,7 +133,8 @@ export interface ThreadView {
   /** What limited the answer, sentence by sentence, each labelled as the core labelled it. */
   limits: AnswerSentence[];
   budgetNote: string | null;
-  notFound: string[];
+  /** The handles looked for and not found, each with its network; a thread saved before Instagram has TikTok's only. */
+  notFoundByPlatform: { handle: string; platform: Platform }[];
   cost: CostView;
   steps: ReplayStep[];
   evidence: Record<string, EvidenceView>;
@@ -135,6 +143,7 @@ export interface ThreadView {
 /** A creator as the front page shows them: who, their face, and the cover of the video that proves it. */
 export interface FeedCreator {
   handle: string;
+  platform: Platform;
   /** A local copy of the creator's avatar, when one was saved for the fixture. */
   avatarUrl?: string;
   /** A local copy of the proof video's cover, when one was saved for the fixture. */

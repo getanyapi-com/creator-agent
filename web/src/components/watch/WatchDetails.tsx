@@ -1,16 +1,17 @@
+import { creatorKey } from "@/data/platform";
 import type { EvidenceView } from "@/data/types";
 import type { RevealResult } from "@/lib/reveal";
 import { Criteria } from "@/components/Criteria";
 import { Reveal } from "@/components/Reveal";
 import { Views } from "@/components/Views";
 import { VideoFacts } from "./VideoFacts";
-import type { WatchItem } from "./WatchContext";
+import type { RevealTarget, WatchItem } from "./WatchContext";
 
 interface Props {
   item: WatchItem;
   evidence: Record<string, EvidenceView>;
   reveal: RevealResult | undefined;
-  onReveal: (handle: string) => void;
+  onReveal: (creator: RevealTarget) => void;
 }
 
 /** The section's reason for this video, the creator's usual views against it, its caption and date, and every check with its evidence. */
@@ -29,12 +30,12 @@ export function WatchDetails({ item, evidence, reveal, onReveal }: Props) {
         </>
       ) : (
         <>
-          {reveal !== undefined && <Reveal handle={creator.handle} hasContact={creator.hasPublicContact} result={reveal} onReveal={() => onReveal(creator.handle)} full />}
+          {reveal !== undefined && <Reveal handle={creator.handle} hasContact={creator.hasPublicContact} result={reveal} onReveal={() => onReveal(creator)} full />}
           <Views creator={creator} />
           <VideoFacts video={video} />
           <div>
             <h3 className="mb-2 text-small font-medium text-fg-muted">What was checked</h3>
-            <Criteria key={creator.handle} criteria={creator.criteria} evidence={evidence} />
+            <Criteria key={creatorKey(creator.platform, creator.handle)} criteria={creator.criteria} evidence={evidence} />
           </div>
         </>
       )}

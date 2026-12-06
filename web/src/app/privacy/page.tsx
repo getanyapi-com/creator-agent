@@ -59,7 +59,7 @@ export default async function PrivacyRoute() {
         </Section>
         <Section title="Public creator data">
           <p>
-            To answer your question, research reads publicly available TikTok profiles and videos. Contact details from public
+            To answer your question, research reads publicly available TikTok and Instagram profiles and videos. Contact details from public
             creator bios are hidden on public pages and shown only to signed-in users with a connected AnyAPI wallet.
           </p>
         </Section>

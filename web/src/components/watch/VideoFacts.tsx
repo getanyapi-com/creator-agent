@@ -1,9 +1,10 @@
-import { TikTokMark } from "@/components/TikTokMark";
+import { PlatformMark } from "@/components/PlatformMark";
+import { platformName } from "@/data/platform";
 import type { VideoView } from "@/data/types";
 import { formatCount, formatDay } from "@/lib/format";
 import { captionText } from "@/lib/caption";
 
-/** The video's caption, its views, when and where it was posted, and a link to it on TikTok. */
+/** The video's caption, its views, when and where it was posted, and a link to it on its network. */
 export function VideoFacts({ video, withViews = false }: { video: VideoView; withViews?: boolean }) {
   const meta = [
     withViews ? `${formatCount(video.views)} views` : null,
@@ -17,8 +18,8 @@ export function VideoFacts({ video, withViews = false }: { video: VideoView; wit
       <p className="flex flex-wrap items-center gap-x-3 text-fg-muted">
         {meta.length > 0 && <span>{meta.join(" · ")}</span>}
         <a href={video.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 font-medium text-accent-text hover:underline">
-          <TikTokMark size={12} />
-          Watch on TikTok
+          <PlatformMark platform={video.platform} size={12} />
+          Watch on {platformName(video.platform)}
         </a>
       </p>
     </div>

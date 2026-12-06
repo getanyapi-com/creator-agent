@@ -5,6 +5,7 @@ import { closingHoldUsd } from "./closing.ts";
 import { limiter } from "./concurrency.ts";
 import { MemoryContactStore } from "./contactStore.ts";
 import type { DisplayStep, ProgressEvent } from "./display/types.ts";
+import { QUESTION_STRIP } from "./display/clean.ts";
 import { runGate } from "./display/gate.ts";
 import { gateStep, unconfirmedStep } from "./display/steps.ts";
 import { MemoryEvidenceStore } from "./evidence.ts";
@@ -69,8 +70,8 @@ export interface Session {
   /** The question's checks as the intake step read them (round 4, F1). */
   intake: Intake;
   /**
-   * The networks the question names, read from it as asked: the cleaner takes "Instagram pottery" for a handle and
-   * removes it, so the cleaned question can lose the name. Only this choice is kept from the words as asked.
+   * The networks the question names, read from it as asked, before any contact detail is removed from it. Only this
+   * choice is kept from the words as asked.
    */
   namedPlatforms: Platform[] | null;
   /** Creators (`creatorKey`) whose profile a finish's lookup fetched, so a follower limit it shows broken is sent back. */
@@ -83,7 +84,7 @@ export function budgetFor(tier: Tier): number {
 
 function readQuestion(raw: string): { question: string; readable: boolean } {
   try {
-    return { question: cleanUserText(raw, undefined, { keepReelLinks: true }).value, readable: true };
+    return { question: cleanUserText(raw, undefined, QUESTION_STRIP).value, readable: true };
   } catch {
     return { question: UNREADABLE_QUESTION, readable: false };
   }

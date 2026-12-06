@@ -44,7 +44,7 @@ export class CallPace {
 /** Next bundles this module once per layer, so the one pace lives on globalThis and the whole process shares it, as the database pool does. */
 const holder = globalThis as typeof globalThis & { __creatorCallPace?: CallPace };
 
-/** Waits for a data call's turn under DATA_CALLS_PER_MINUTE; with the setting unset, there is no wait. */
+/** Waits for a TikTok data call's turn under DATA_CALLS_PER_MINUTE; with the setting unset, there is no wait. */
 export async function dataCallTurn(): Promise<void> {
   const perMinute = config().DATA_CALLS_PER_MINUTE;
   if (perMinute === undefined) return;
@@ -52,8 +52,18 @@ export async function dataCallTurn(): Promise<void> {
   await holder.__creatorCallPace.turn(MINUTE_MS / perMinute);
 }
 
-/** Sends one AnyAPI data call (`/v1/run/...`) once it is its turn; its deadline starts when it is sent. */
+/** TikTok's data calls share one upstream rate limit; DATA_CALLS_PER_MINUTE paces only these. */
+const TIKTOK_RUN = "/v1/run/tiktok.";
+
+function requestUrl(input: Parameters<FetchFn>[0]): string {
+  return typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+}
+
+/**
+ * Sends one AnyAPI data call (`/v1/run/...`); a TikTok call waits for its turn first, and any other network's call
+ * (Instagram) goes at once, never queued behind TikTok's. Its deadline starts when it is sent.
+ */
 export const pacedFetch: FetchFn = async (input, init) => {
-  await dataCallTurn();
+  if (requestUrl(input).includes(TIKTOK_RUN)) await dataCallTurn();
   return timedFetch(input, init);
 };

@@ -79,6 +79,8 @@ const DECIMAL = /^\d+\.\d+$/;
 interface Pattern {
   kind: ContactKind;
   re: RegExp;
+  /** A network's name followed by a bare word, read as a handle there; skipped where `bareNetworkHandles` is false. */
+  bare?: true;
 }
 
 /** Each pattern finds one way people write a contact detail, applied in this order. */
@@ -106,7 +108,7 @@ const PATTERNS: Pattern[] = [
     kind: "messenger",
     re: new RegExp(String.raw`\b(?:dm|message|msg|text|contact|reach|add|hmu)\s+(?:me\s+)?(?:at\s+)?${HANDLE}\s+(?:on|at|via|in)\s+(?:my\s+)?(?:${NETWORKS})\b`, "gi"),
   },
-  { kind: "messenger", re: new RegExp(String.raw`\b(?:${NETWORKS_BARE})\b(?!\.\w)[^\p{L}\p{N}\n]{1,4}(?!(?:${AFTER_NETWORK})\b)${BARE_HANDLE}`, "giu") },
+  { kind: "messenger", re: new RegExp(String.raw`\b(?:${NETWORKS_BARE})\b(?!\.\w)[^\p{L}\p{N}\n]{1,4}(?!(?:${AFTER_NETWORK})\b)${BARE_HANDLE}`, "giu"), bare: true },
   { kind: "link", re: new RegExp(String.raw`(?<![@\w.])(?:${LABEL}\.){1,127}${TLD}(?![\w-])(?:\/[^\s<>"'\`]*)?`, "gi") },
   { kind: "phone", re: new RegExp(String.raw`(?<![\w+])(?:\+|00)?\d(?:${PHONE_SEP}{0,3}\d){6,14}(?!\w)`, "gu") },
 ];
@@ -171,6 +173,12 @@ export interface StripOptions {
    * argument: in scraped text (a bio, a caption, a transcript) an Instagram link is a contact detail.
    */
   keepReelLinks?: boolean;
+  /**
+   * Reads a network's name followed by a bare word as a handle there ("Instagram ambercreates"); true unless
+   * set. False only for the user's question, where "Find Instagram pottery creators" names a topic, not a
+   * handle; every other way of writing a contact is still removed there.
+   */
+  bareNetworkHandles?: boolean;
 }
 
 /**
@@ -195,7 +203,8 @@ export function stripContacts(
   if (source === "user" && options.keepReelLinks) clean = clean.replace(INSTAGRAM_REEL_LINK, setAside);
   if (known.size) clean = clean.replace(MENTION, (m, h: string) => (known.has(h.toLowerCase()) ? setAside(m) : m));
   const contacts: Contact[] = [];
-  for (const { kind, re } of PATTERNS) {
+  for (const { kind, re, bare } of PATTERNS) {
+    if (bare && options.bareNetworkHandles === false) continue;
     clean = clean.replace(re, (match) => {
       if (kind === "phone" && notAPhone(match)) return match;
       contacts.push({ kind, value: match.trim() });

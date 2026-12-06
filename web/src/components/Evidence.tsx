@@ -1,35 +1,45 @@
-import { TikTokMark } from "@/components/TikTokMark";
+import { PlatformMark } from "@/components/PlatformMark";
+import { platformName, type Platform } from "@/data/platform";
 import type { EvidenceView } from "@/data/types";
 
-function SourceLink({ url, children }: { url: string; children: string }) {
+/** The network a page the core linked is on; the core builds these links itself (`src/display/links.ts`). */
+function linkPlatform(url: string): Platform {
+  const host = URL.parse(url)?.hostname ?? "";
+  return host === "instagram.com" || host.endsWith(".instagram.com") ? "instagram" : "tiktok";
+}
+
+function SourceLink({ url, platform, children }: { url: string; platform: Platform; children: string }) {
   return (
     <a href={url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 font-medium text-accent-text hover:underline">
-      <TikTokMark size={12} />
+      <PlatformMark platform={platform} size={12} />
       {children}
     </a>
   );
 }
 
 /** What each kind of evidence is, and where its link goes. */
-const KINDS: Record<EvidenceView["kind"], { title: string; link: string }> = {
-  video: { title: "From the video", link: "Watch on TikTok" },
-  creator: { title: "From the creator's profile", link: "Open profile on TikTok" },
-  transcript: { title: "What is said in the video", link: "Watch on TikTok" },
-  watch: { title: "What the video shows", link: "Watch on TikTok" },
+const KINDS: Record<EvidenceView["kind"], { title: string; link: (network: string) => string }> = {
+  video: { title: "From the video", link: (network) => `Watch on ${network}` },
+  creator: { title: "From the creator's profile", link: (network) => `Open profile on ${network}` },
+  transcript: { title: "What is said in the video", link: (network) => `Watch on ${network}` },
+  watch: { title: "What the video shows", link: (network) => `Watch on ${network}` },
 };
 
 function Body({ evidence }: { evidence: EvidenceView }) {
   const kind = KINDS[evidence.kind];
+  const platform = linkPlatform(evidence.url);
   return (
     <>
       <p className="font-medium">{kind.title}</p>
       {evidence.excerpt !== null && <p className="max-h-40 overflow-y-auto break-words text-fg-muted">{evidence.excerpt}</p>}
-      <SourceLink url={evidence.url}>{kind.link}</SourceLink>
+      <SourceLink url={evidence.url} platform={platform}>
+        {kind.link(platformName(platform))}
+      </SourceLink>
     </>
   );
 }
 
-/** The evidence one criterion points at: what it is, a short excerpt when there is one, and the page on TikTok. */
+/** The evidence one criterion points at: what it is, a short excerpt when there is one, and the page on its network. */
 export function Evidence({ evidence, id }: { evidence: EvidenceView | null; id: string | null }) {
   return (
     <div className="space-y-1.5 rounded-control border bg-bg p-3 text-small">

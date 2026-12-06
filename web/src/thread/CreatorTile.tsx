@@ -1,6 +1,6 @@
 "use client";
 
-import { TikTokMark } from "@/components/TikTokMark";
+import { PlatformMark } from "@/components/PlatformMark";
 import { PlayGlyph } from "@/components/watch/PlayGlyph";
 import { WatchCover } from "@/components/watch/WatchCover";
 import type { CreatorView, SectionView } from "@/data/types";
@@ -21,7 +21,7 @@ interface Props {
 
 const RING = "ring-2 ring-accent ring-offset-2 ring-offset-bg";
 
-/** One creator as TikTok shows a video: the proof cover with face and handle on it, the numbers beneath. The cover plays it in the watch sidebar. */
+/** One creator as their network shows a video: the proof cover with face, handle and network mark on it, the numbers beneath. The cover plays it in the watch sidebar. */
 export function CreatorTile({ creator, section, reveal, onReveal }: Props) {
   const proof = creator.proof;
   const summary = criteriaSummary(creator.criteria);
@@ -33,7 +33,7 @@ export function CreatorTile({ creator, section, reveal, onReveal }: Props) {
       className={`rounded-card transition-motion ${watching ? RING : ""}`}
       fallback={
         <>
-          <TikTokMark size={18} />
+          <PlatformMark platform={creator.platform} size={18} />
           <span className="line-clamp-4 text-small text-fg-muted">{proof === null ? "No proof video" : captionText(proof)}</span>
         </>
       }
@@ -45,6 +45,7 @@ export function CreatorTile({ creator, section, reveal, onReveal }: Props) {
           >
             <Avatar handle={creator.handle} src={creator.avatarUrl} size={28} />
             <span className="truncate text-small font-semibold">@{creator.handle}</span>
+            <PlatformMark platform={creator.platform} size={12} className="ml-auto shrink-0 opacity-80" />
           </span>
           {/* A close creator's missed limit, on a solid chip so it reads over any frame of the video. */}
           {creator.missed !== undefined && (
@@ -81,7 +82,7 @@ export function CreatorTile({ creator, section, reveal, onReveal }: Props) {
           creator={creator}
           heading={section.heading}
           reason={section.reason}
-          label={`Watch @${creator.handle}'s video`}
+          label={`Watch @${creator.handle}'s ${proof.platform === "instagram" ? "reel" : "video"}`}
           className="group block text-left outline-offset-2 hover:opacity-90"
         >
           {({ watching, playsHere }) => cover(watching, playsHere)}

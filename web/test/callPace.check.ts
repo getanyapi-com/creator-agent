@@ -137,3 +137,21 @@ test("a wallet call AnyAPI refuses with 401 is tried again on a fresh token only
   // Node's timers count whole milliseconds and may fire up to one early against Date.now.
   expect(posted[1]! - posted[0]!).toBeGreaterThanOrEqual(60_000 / perMinute - 1);
 });
+
+test("DATA_CALLS_PER_MINUTE paces only TikTok calls: an Instagram call goes at once while TikTok calls wait their turn", async () => {
+  vi.useFakeTimers();
+  vi.stubEnv("DATA_CALLS_PER_MINUTE", "1");
+  const sent: string[] = [];
+  globalThis.fetch = async (input) => {
+    sent.push(String(input));
+    return new Response("{}");
+  };
+  const run = (sku: string) => pacedFetch(`https://api.getanyapi.com/v1/run/${sku}`, { method: "POST" });
+  await run("tiktok.profile");
+  const tiktokWaiting = run("tiktok.profile_videos");
+  await Promise.all([run("instagram.profile"), run("instagram.user_reels"), run("instagram.reels_search")]);
+  expect(sent.map((url) => url.split("/run/")[1])).toEqual(["tiktok.profile", "instagram.profile", "instagram.user_reels", "instagram.reels_search"]);
+  await vi.advanceTimersByTimeAsync(60_000);
+  await tiktokWaiting;
+  expect(sent.at(-1)).toContain("tiktok.profile_videos");
+});

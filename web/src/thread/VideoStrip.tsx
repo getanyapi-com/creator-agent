@@ -3,6 +3,8 @@ import { WatchCover } from "@/components/watch/WatchCover";
 import type { VideoView } from "@/data/types";
 import { formatCount } from "@/lib/format";
 import { Cover } from "@/components/Cover";
+import { PlatformMark } from "@/components/PlatformMark";
+import { platformName } from "@/data/platform";
 
 interface Props {
   videos: VideoView[];
@@ -12,8 +14,8 @@ interface Props {
 }
 
 /**
- * Videos as a row of small covers that scrolls sideways. Each plays in the watch sidebar, or links to the
- * video on TikTok on a page without one.
+ * Videos as a row of small covers that scrolls sideways, each with its network's mark. Each plays in the watch
+ * sidebar, or links to the video on its network on a page without one.
  */
 export function VideoStrip({ videos, heading, reason }: Props) {
   return (
@@ -24,21 +26,23 @@ export function VideoStrip({ videos, heading, reason }: Props) {
           video={video}
           heading={heading}
           reason={reason}
-          label={video.creator === "" ? "Watch this video" : `Watch @${video.creator}'s video`}
+          label={video.creator === "" ? `Watch this ${video.platform === "instagram" ? "reel" : "video"}` : `Watch @${video.creator}'s ${video.platform === "instagram" ? "reel" : "video"}`}
           className="group block w-24 shrink-0 text-left hover:opacity-90"
         >
           {({ watching, playsHere }) => (
             <Cover src={video.thumbnailUrl} // Marked inside its edge: the row scrolls sideways, so a ring outside the cover would be clipped.
-              className={`rounded-control ${watching ? "outline-2 -outline-offset-2 outline-accent" : ""}`}>
+              className={`rounded-control ${watching ? "outline-2 -outline-offset-2 outline-accent" : ""}`}
+              fallback={<PlatformMark platform={video.platform} size={18} />}>
               {(onMedia) => (
                 <>
                   {playsHere && <PlayGlyph size={28} />}
+                  {onMedia && <PlatformMark platform={video.platform} size={11} className="absolute top-1.5 right-1.5 text-media-fg opacity-80" />}
                   <span
                     className={`absolute inset-x-0 bottom-0 p-1.5 text-mono leading-tight ${onMedia ? "bg-linear-to-t from-scrim to-scrim-clear pt-5 text-media-fg" : ""}`}
                   >
                     {video.creator !== "" && <span className="block truncate font-medium">@{video.creator}</span>}
                     {/* A video named by id only has no maker or views to show. */}
-                    <span className={`block truncate font-mono ${onMedia ? "" : "text-fg-muted"}`}>{video.views === null ? "On TikTok" : `${formatCount(video.views)} views`}</span>
+                    <span className={`block truncate font-mono ${onMedia ? "" : "text-fg-muted"}`}>{video.views === null ? `On ${platformName(video.platform)}` : `${formatCount(video.views)} views`}</span>
                   </span>
                 </>
               )}

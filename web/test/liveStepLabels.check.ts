@@ -30,6 +30,12 @@ test("each step the core builds gets a live label that is true of it, with no se
     [toolStep(tool("look_up_profiles", {}, { countries: { potter: "found" }, countries_found: 1 }), keep, author), "Read where the creators in the answer are based"],
     [toolStep(tool("look_up_profiles", {}, { profiles: { potter: "fetched" }, read: 1, countries: { potter: "found" }, countries_found: 1 }), keep, author), "Read the follower counts and home countries of the creators in the answer"],
     [toolStep(tool("look_up_profiles", {}, { countries: { potter: "failed" }, countries_found: 0, error: "nothing could be read" }), keep, author), "Could not read where the creators are based"],
+    [toolStep(tool("search_videos", { query: "pottery wheel", platform: "instagram" }, { new_videos: 3 }), keep, author), "Searched Instagram Reels"],
+    [toolStep(tool("search_videos", { query: "pottery wheel", platform: "tiktok" }, { new_videos: 3 }), keep, author), "Searched TikTok"],
+    [toolStep(tool("inspect_creator", { handle: "potter", platform: "instagram" }, { followers: 10 }), keep, author), "Looked at Instagram creator @potter"],
+    [toolStep(tool("inspect_creator", { handle: "potter", platform: "tiktok" }, { followers: 10 }), keep, author), "Looked at @potter"],
+    [toolStep(tool("read_transcript", { video: "reel:DXHRGxvzdVo" }, {}), keep, author), "Read the transcript of a reel by @potter"],
+    [toolStep(tool("inspect_video", { video: "reel:DXHRGxvzdVo" }, {}), keep, author), "Watched a reel by @potter"],
     [verifyStep(call), "Checked the answer against the evidence"],
     [verifyStep({ ...call, ok: false }), "Could not check the answer against the evidence"],
     [gateStep(call), "Checked the text for contact details"],
@@ -43,4 +49,11 @@ test("a check or answer step worded in a way the web does not list shows a plain
   const base = { detail: null, failed: false, handle: null, atMs: 0, ms: 1, costUsd: 0 };
   expect(shown({ ...base, kind: "check", label: "Checked something new" })).toBe("Ran a check");
   expect(shown({ ...base, kind: "answer", label: "Searched \"pottery wheel\"" })).toBe("Worked on the answer");
+});
+
+test("a live step keeps only the code's fixed reason a step did not run on Instagram, never a search's words or counts", () => {
+  const live = (s: DisplayStep) => liveProgress([{ step: s, spentUsd: 0, limitUsd: 0.1, elapsedMs: 0 }])[0]!.step;
+  const refused = live(toolStep(tool("search_videos", { query: "matcha", platform: "instagram" }, { platform_refused: "instagram" }), keep, author));
+  expect(refused).toMatchObject({ label: "Searched Instagram Reels", detail: "Not run: Instagram allowance reached" });
+  expect(live(toolStep(tool("search_videos", { query: "matcha", platform: "tiktok" }, { new_videos: 3 }), keep, author)).detail).toBeNull();
 });

@@ -1,9 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { creatorKey } from "@/data/platform";
 import type { ThreadView } from "@/data/types";
 import { useRevealContact, type RevealResult } from "@/lib/reveal";
-import { WatchContext, type WatchApi, type WatchItem } from "./WatchContext";
+import { WatchContext, type RevealTarget, type WatchApi, type WatchItem } from "./WatchContext";
 import { DETAILS_WIDTH, watchLayout } from "./watchLayout";
 import { WatchSidebar } from "./WatchSidebar";
 import { useWindowFrame } from "./useWindowFrame";
@@ -114,7 +115,8 @@ export function WatchPage({ thread, children }: Props) {
     focusClose.current = true;
     show(id, false);
   };
-  const reveal = (handle: string) => void revealContact(handle).then((result) => setReveals((all) => ({ ...all, [handle]: result })));
+  const reveal = ({ handle, platform }: RevealTarget) =>
+    void revealContact(handle, platform).then((result) => setReveals((all) => ({ ...all, [creatorKey(platform, handle)]: result })));
 
   const side = watching !== null && layout.mode === "side";
   const shift = side ? layout.panelWidth + (layout.detailsBeside && detailsOpen ? DETAILS_WIDTH : 0) : 0;

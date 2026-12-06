@@ -4,6 +4,7 @@ import { useAuth } from "@clerk/nextjs";
 import { createContext, useContext } from "react";
 import { useSendToSignIn } from "@/auth/useSendToSignIn";
 import type { RevealResult } from "@/data/live";
+import type { Platform } from "@/data/platform";
 import { useViewState } from "@/dev/useViewState";
 
 export type { RevealResult } from "@/data/live";
@@ -34,18 +35,18 @@ export async function revealAnswer(res: Response): Promise<RevealResult> {
  * What pressing Reveal gives, asked from the server at the moment of the click. A visitor is sent to sign in; the server
  * decides the tier and reveals nothing on the free one. `tier` is the dev bar's override, which only a dev build honours.
  */
-export function useRevealContact(): (handle: string) => Promise<RevealResult> {
+export function useRevealContact(): (handle: string, platform: Platform) => Promise<RevealResult> {
   const threadId = useContext(RevealThreadContext);
   const { isSignedIn } = useAuth();
   const sendToSignIn = useSendToSignIn();
   const [{ tier }] = useViewState();
-  return async (handle) => {
+  return async (handle, platform) => {
     // A known visitor goes straight to sign-in; otherwise the server decides, so a click before Clerk has loaded is answered right.
     if (isSignedIn === false) return leaveForSignIn(sendToSignIn);
     const res = await fetch("/api/reveal", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ threadId, handle, tier }),
+      body: JSON.stringify({ threadId, handle, platform, tier }),
     });
     if (res.status === 401) return leaveForSignIn(sendToSignIn);
     return revealAnswer(res);

@@ -1,4 +1,4 @@
-import { CONTACT_PLACEHOLDER, MENTION, stripContacts } from "../contacts.ts";
+import { CONTACT_PLACEHOLDER, MENTION, stripContacts, type StripOptions } from "../contacts.ts";
 import type { GateRecord, RunOutput } from "../trace.ts";
 
 /** Every handle the run holds: creators it read and authors of videos it saw. */
@@ -12,22 +12,27 @@ export type TextKind = "question" | "model" | "caption" | "excerpt" | "query" | 
 /** How a free-text string may appear in the display object; null leaves it out. */
 export type Cleaner = (kind: TextKind, raw: string) => string | null;
 
+/** How the user's question is cleaned: reel links stay, and "Instagram pottery" is a topic, not a handle on Instagram. */
+export const QUESTION_STRIP: StripOptions = { keepReelLinks: true, bareNetworkHandles: false };
+
 /** The pattern cleaner (A2a): every contact pattern becomes [removed]; links to TikTok and mentions of the run's handles stay. */
-export function patternClean(raw: string, handles: ReadonlySet<string> = new Set()): string {
-  return stripContacts(raw, "user", handles).clean;
+export function patternClean(raw: string, handles: ReadonlySet<string> = new Set(), kind?: TextKind): string {
+  return stripContacts(raw, "user", handles, kind === "question" ? QUESTION_STRIP : {}).clean;
 }
 
 /**
  * The pattern cleaner for one build of the display object: each distinct string is cleaned once
  * (round 4, F3), with the handles the run holds set aside so "@studio.ai" stays a mention (F2).
+ * The question is cleaned as a question (see `QUESTION_STRIP`), so the scan reads it as it is shown.
  */
-export function onceEach(handles: ReadonlySet<string>): (raw: string) => string {
+export function onceEach(handles: ReadonlySet<string>): (raw: string, kind?: TextKind) => string {
   const done = new Map<string, string>();
-  return (raw) => {
-    const known = done.get(raw);
+  return (raw, kind) => {
+    const key = `${kind === "question" ? "q" : "t"}${raw}`;
+    const known = done.get(key);
     if (known !== undefined) return known;
-    const clean = patternClean(raw, handles);
-    done.set(raw, clean);
+    const clean = patternClean(raw, handles, kind);
+    done.set(key, clean);
     return clean;
   };
 }
@@ -63,7 +68,7 @@ function removeSpans(text: string, spans: string[], handles: ReadonlySet<string>
 export function gateCleaner(gate: GateRecord, handles: ReadonlySet<string>): Cleaner {
   const clean = onceEach(handles);
   return (kind, raw) => {
-    const patterned = clean(raw);
+    const patterned = clean(raw, kind);
     if (gate.path === "patterns") return kind === "caption" || kind === "excerpt" ? null : patterned;
     return removeSpans(patterned, gate.removed, handles);
   };
