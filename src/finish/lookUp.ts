@@ -6,7 +6,7 @@ import type { TraceToolCall } from "../trace.ts";
 /** The step's name in the trace; the model is never offered it. */
 export const LOOK_UP = "look_up_profiles";
 
-/** Where a creator's account says they are based; optional, so a run without it looks up no country. */
+/** Where a creator's account says they are based; optional, so a run without it looks up no country. Asked only when the answer has a country limit. */
 export const COUNTRY = "tiktok.profile_region";
 
 const HANDLE = /^[a-z0-9._]{2,24}$/;
@@ -18,7 +18,7 @@ export interface Named {
   proof_video_id: string;
 }
 
-/** Who a lookup reads: profiles for creators with none, countries for creators never asked about. */
+/** Who a lookup reads: profiles for creators with none, countries for creators never asked about when the answer has a country limit. */
 export interface ToLookUp {
   profiles: string[];
   countries: string[];
@@ -26,14 +26,15 @@ export interface ToLookUp {
 
 /**
  * Among the creators named whose cited video is theirs (any other fails validation and can never be
- * shown): those whose profile was never fetched or tried this run, and, apart from that, those whose
- * country was never asked for, profile or not. No country is asked for when its endpoint is unavailable.
+ * shown): those whose profile was never fetched or tried this run, and, apart from that, when the answer
+ * has a country limit (`needsCountry`), those whose country was never asked for, profile or not. No
+ * country is asked for without a country limit or when its endpoint is unavailable.
  */
-export function handlesToLookUp(ctx: ToolContext, named: Named[]): ToLookUp {
+export function handlesToLookUp(ctx: ToolContext, named: Named[], needsCountry: boolean): ToLookUp {
   const handles = [...new Set(named.filter((c) => HANDLE.test(c.handle) && ctx.store.getVideo(c.proof_video_id)?.author === c.handle).map((c) => c.handle))];
   return {
     profiles: handles.filter((h) => !ctx.store.getCreator(h) && !ctx.profileAttempts.has(h)),
-    countries: ctx.anyapi.available(COUNTRY) ? handles.filter((h) => !ctx.countryAttempts.has(h)) : [],
+    countries: needsCountry && ctx.anyapi.available(COUNTRY) ? handles.filter((h) => !ctx.countryAttempts.has(h)) : [],
   };
 }
 

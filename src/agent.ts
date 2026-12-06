@@ -6,6 +6,7 @@ import { forcedFinish, inspectedCreators } from "./finish/forced.ts";
 import { handlesToLookUp, lookUp, type Named } from "./finish/lookUp.ts";
 import { isEmptyFinish, parseFinish, type FinishArgs } from "./finish/parse.ts";
 import { readQuestionChecks } from "./intake/intake.ts";
+import { withQuestionChecks } from "./intake/merge.ts";
 import { MODEL_MAX_TOKENS, MODEL_TIMEOUT_MS, TOOL_PARALLELISM } from "./limits.ts";
 import type { ChatMessage, ChatRequest } from "./llm.ts";
 import { callModel, type ChatResponse } from "./modelCall.ts";
@@ -88,7 +89,8 @@ async function forced(session: Session, reason: string): Promise<FinishArgs> {
   const { store, nowSec, questionChecks } = session.ctx;
   const candidates = inspectedCreators(store);
   try {
-    await lookUpListed(session, candidates, session.trace.at(-1)?.toolCalls ?? []);
+    const needsCountry = (questionChecks ?? []).some((c) => c.kind === "proof_region");
+    await lookUpListed(session, candidates, needsCountry, session.trace.at(-1)?.toolCalls ?? []);
   } catch {
     // The forced finish is the run's last resort; it decides on what the evidence already holds.
   }
@@ -170,7 +172,10 @@ async function runTurn(session: Session, messages: ChatMessage[], turn: number, 
   });
   for (const [i, call] of finishes.entries()) {
     const parsed = i === finishes.length - 1 ? parseFinish(JSON.parse(call.function.arguments) as Record<string, unknown>) : null;
-    if (parsed) await lookUpListed(session, [...parsed.creators, ...parsed.closeNamed], traced);
+    if (parsed) {
+      const needsCountry = withQuestionChecks(session.ctx.questionChecks, parsed.checks).some((c) => c.kind === "proof_region");
+      await lookUpListed(session, [...parsed.creators, ...parsed.closeNamed], needsCountry, traced);
+    }
     const at = sinceStart(session);
     const result = parsed ? await handleFinish(session, parsed, removedIn.get(call.id) ?? 0, terminal, state) : { ignored: "only the last finish counts" };
     const done: TraceToolCall = { name: "finish", args: call.function.arguments, result, startedMs: at, ms: sinceStart(session) - at, costUsd: 0, fetched: [] };
@@ -190,11 +195,12 @@ async function runTurn(session: Session, messages: ChatMessage[], turn: number, 
 
 /**
  * Before a finish is checked, fetches the profile of each creator it lists or names as close that has
- * none, and the home country of each never asked about, so its follower and country limits are
- * decided on facts; the lookup is a step of its own, with its spend.
+ * none, and, only when the finish has a country limit (`needsCountry`), the home country of each never
+ * asked about, so its follower and country limits are decided on facts; the lookup is a step of its
+ * own, with its spend.
  */
-async function lookUpListed(session: Session, named: Named[], traced: TraceToolCall[]): Promise<void> {
-  const want = handlesToLookUp(session.ctx, named);
+async function lookUpListed(session: Session, named: Named[], needsCountry: boolean, traced: TraceToolCall[]): Promise<void> {
+  const want = handlesToLookUp(session.ctx, named, needsCountry);
   if (want.profiles.length === 0 && want.countries.length === 0) return;
   const done = await lookUp(session.ctx, want, sinceStart(session));
   want.profiles.filter((h) => session.ctx.store.getCreator(h)).forEach((h) => session.lookedUp.add(h));

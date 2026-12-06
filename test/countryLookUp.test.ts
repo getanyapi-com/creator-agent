@@ -12,7 +12,10 @@ import { fakeAnyApi, postRow, ScriptedModel, searchRow, services, toolCall } fro
 const QUESTION = "Find pottery creators";
 const search = toolCall("s", "search_videos", { query: "ceramic mugs" });
 const inspect = toolCall("i", "inspect_creator", { handle: "amber" });
-const lister = (id: string, answer = "Potters who glaze mugs.") => () => [toolCall(id, "finish", { answer, creators: [{ handle: "amber", proof_video_id: "721", criteria: [] }] })];
+/** A finish listing amber; `region` adds the agent's own country limit, as an assumption. */
+const lister = (id: string, answer = "Potters who glaze mugs.", region?: string) => () => [
+  toolCall(id, "finish", { answer, creators: [{ handle: "amber", proof_video_id: "721", criteria: [] }], ...(region ? { checks: [{ kind: "proof_region", value: region, from: "assumption" }] } : {}) }),
+];
 const FLAGGED = "Potters. One has 721 followers.";
 
 /** TikTok with a home country per handle (null: none given) and, per call to `tiktok.profile`, a follower count (null: not found). */
@@ -41,10 +44,10 @@ const requests = (api: Api, endpoint: string) => api.requests.filter((r) => r.en
 const lookups = (out: RunOutput) => out.trace.flatMap((t) => t.toolCalls).filter((c) => c.name === LOOK_UP);
 const run = (api: Api, script: ConstructorParameters<typeof ScriptedModel>[0], question = QUESTION) => runAgent(question, { kind: "free" }, services(api.make, new ScriptedModel(script)));
 
-describe("every creator an answer names gets one home country lookup (2026-12-05 country brief, item 1)", () => {
+describe("every creator an answer with a country limit names gets one home country lookup (2026-12-05 country brief, item 1)", () => {
   it("looks up a creator the model already inspected, pinned to its source, and keeps both the profile and the country", async () => {
     const api = tiktok({ amber: "CA" });
-    const out = await run(api, [() => [search, inspect], lister("f")]);
+    const out = await run(api, [() => [search, inspect], lister("f", undefined, "CA")]);
     expect(requests(api, "tiktok.profile")).toHaveLength(1);
     expect(requests(api, "tiktok.profile_region").map((r) => r.body)).toEqual([{ handle: "amber", source: [GIRAFFE], allowFallbacks: false }]);
     expect(lookups(out).map((c) => c.result)).toEqual([{ countries: { amber: "found" }, countries_found: 1 }]);
@@ -56,7 +59,7 @@ describe("every creator an answer names gets one home country lookup (2026-12-05
 
   it("never repeats a lookup for a retry, whatever the first one found", async () => {
     const api = tiktok({ amber: null });
-    const out = await run(api, [() => [search], lister("f1", FLAGGED), lister("f2")]);
+    const out = await run(api, [() => [search], lister("f1", FLAGGED, "US"), lister("f2", undefined, "US")]);
     expect(requests(api, "tiktok.profile_region")).toHaveLength(1);
     expect(lookups(out).map((c) => c.result.countries)).toEqual([{ amber: "not_found" }]);
     expect(out.answer.creators[0]?.homeCountry).toBeNull();
@@ -64,7 +67,7 @@ describe("every creator an answer names gets one home country lookup (2026-12-05
 
   it("keeps a country that arrived before the profile, and never takes it for the profile", async () => {
     const api = tiktok({ amber: "GB" }, (call) => (call === 1 ? null : 900));
-    const out = await run(api, [() => [search], lister("f1", FLAGGED), () => [inspect], lister("f2")]);
+    const out = await run(api, [() => [search], lister("f1", FLAGGED, "GB"), () => [inspect], lister("f2", undefined, "GB")]);
     expect(requests(api, "tiktok.profile")).toHaveLength(2);
     expect(requests(api, "tiktok.profile_region")).toHaveLength(1);
     expect(out.answer.creators[0]).toMatchObject({ handle: "amber", followers: 900, homeCountry: "GB" });
@@ -97,12 +100,32 @@ describe("every creator an answer names gets one home country lookup (2026-12-05
   it("with the endpoint unavailable, looks up no country and runs as before", async () => {
     const prices = { ...tablePrices(), "tiktok.profile_region": null };
     const seen = tiktok({ amber: "CA" }, () => 900, prices);
-    const out = await run(seen, [() => [search], lister("f")]);
+    const out = await run(seen, [() => [search], lister("f", undefined, "US")]);
     expect(requests(seen, "tiktok.profile_region")).toEqual([]);
     expect(lookups(out).map((c) => c.result)).toEqual([{ profiles: { amber: "fetched" }, read: 1 }]);
     expect(toDisplay(out).steps.some((s) => s.label === "Read the follower counts of the creators in the answer")).toBe(true);
     expect(out.answer.creators[0]?.homeCountry).toBeNull();
     const inspected = tiktok({ amber: "CA" }, () => 900, prices);
-    expect(lookups(await run(inspected, [() => [search, inspect], lister("f")]))).toEqual([]);
+    expect(lookups(await run(inspected, [() => [search, inspect], lister("f", undefined, "US")]))).toEqual([]);
+  });
+});
+
+describe("no home country is looked up without a country limit (2026-12-06)", () => {
+  it("on a model finish, reads the listed creator's profile and never its country", async () => {
+    const api = tiktok({ amber: "CA" });
+    const out = await run(api, [() => [search], lister("f")]);
+    expect(requests(api, "tiktok.profile")).toHaveLength(1);
+    expect(requests(api, "tiktok.profile_region")).toEqual([]);
+    expect(lookups(out).map((c) => c.result)).toEqual([{ profiles: { amber: "fetched" }, read: 1 }]);
+    expect(out.answer.creators[0]).toMatchObject({ handle: "amber", followers: 900, homeCountry: null });
+  });
+
+  it("on a forced finish, lists the inspected creator without asking its country", async () => {
+    const api = tiktok({ amber: "CA" });
+    const out = await run(api, [() => [search, inspect], () => [search]]);
+    expect(out.answer.finishedBy).toBe("forced");
+    expect(requests(api, "tiktok.profile_region")).toEqual([]);
+    expect(lookups(out)).toEqual([]);
+    expect(out.answer.creators[0]).toMatchObject({ handle: "amber", followers: 900, homeCountry: null });
   });
 });

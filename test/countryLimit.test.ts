@@ -113,10 +113,30 @@ describe("a country limit is decided on where the creator is based, else on the 
     });
   }
 
-  it("gives the verifier each creator's home country, with or without a country limit", async () => {
-    const api = tiktok({ amber: "GB" }, [searchRow("721", "amber", 340)]);
-    const { llm } = await run(api, [search(), finish("f", [["amber", "721"]])], "Find pottery creators");
-    expect(llm.verifierRequests.some((r) => String(r.messages[1]?.content).includes('"home_country":"GB"'))).toBe(true);
+  it("gives the verifier each creator's home country", async () => {
+    const api = tiktok({ amber: "US" }, [searchRow("721", "amber", 340)]);
+    const { llm } = await run(api, [search(), finish("f", [["amber", "721"]])]);
+    expect(llm.verifierRequests.some((r) => String(r.messages[1]?.content).includes('"home_country":"US"'))).toBe(true);
+  });
+
+  it("looks up the home country of every listed and close creator when the limit is the question's", async () => {
+    const api = tiktok({ amber: "CA", bea: "US" }, [searchRow("722", "bea", 410)]);
+    const named = finish("f", [["bea", "722"]], { close: [{ handle: "amber", proof_video_id: "731", evidence_id: "731" }] });
+    const { out } = await run(api, [search(), inspect, named]);
+    const asked = api.requests.filter((r) => r.endpoint === "tiktok.profile_region").map((r) => r.body.handle);
+    expect(asked.sort()).toEqual(["amber", "bea"]);
+    expect(region(out, "bea")).toMatchObject({ criterion: "based in the United States", state: "supported" });
+  });
+
+  it("looks up the home country when the intake step failed and the finish declares the limit", async () => {
+    const api = tiktok({ amber: "CA" }, [searchRow("721", "amber", 340)]);
+    const declared = finish("f1", [["amber", "721"]], { checks: [{ kind: "proof_region", value: "US", from: "question" }] });
+    const llm = new ScriptedModel([search(), declared, declared], 0.0002, verifierSaying("supported"), undefined, () => "not json");
+    const out = await runAgent("Find pottery creators", { kind: "free" }, services(api.make, llm));
+    expect(out.intake.status).toBe("failed");
+    expect(api.requests.filter((r) => r.endpoint === "tiktok.profile_region").map((r) => r.body.handle)).toEqual(["amber"]);
+    expect(out.answer.creators).toEqual([]);
+    expect(out.answer.close?.map((c) => [c.handle, c.missed])).toEqual([["amber", "based in Canada, asked for the United States"]]);
   });
 
   it("accepts a finish whose only creator is a close nominee its home country shows meets every limit", async () => {

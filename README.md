@@ -20,10 +20,11 @@ subscription.
 - **Answers with proof.** Each creator comes with the video that shows they fit, and the answer
   states which checks were applied (follower limits, topic, recency, country) and what was left out.
   Before an answer is checked, the profile of every creator in it is read, so a follower limit is
-  decided on the creator's count wherever TikTok returns one, and so is the country the creator's
-  account says they are based in, shown beside their follower count. A country limit ("US
-  creators") means where the creator is based; only for a creator whose country is not known is it
-  decided on where the proof video was posted, and the answer says how many those are.
+  decided on the creator's count wherever TikTok returns one. When the question limits country,
+  the country each creator's account says they are based in is read too and shown beside their
+  follower count. A country limit ("US creators") means where the creator is based; only for a
+  creator whose country is not known is it decided on where the proof video was posted, and the
+  answer says how many those are.
 - **Asks back when the question is unclear**, instead of guessing and spending.
 - **Keeps free answers public.** Every finished free question becomes a thread anyone can read;
   the person who asked is never shown. A question paid from a connected wallet stays private.
