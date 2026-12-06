@@ -128,4 +128,36 @@ describe("no home country is looked up without a country limit (2026-12-06)", ()
     expect(lookups(out)).toEqual([]);
     expect(out.answer.creators[0]).toMatchObject({ handle: "amber", followers: 900, homeCountry: null });
   });
+
+  it("looks up a fallback finish's country limit for a creator whose video arrived before a retry without one", async () => {
+    let searches = 0;
+    const api = fakeAnyApi({
+      "tiktok.search_keyword": () => {
+        searches += 1;
+        return {
+          videos: [searches === 1 ? searchRow("720", "bea", 340, "Glazing a mug.") : searchRow("721", "amber", 340, "Throwing clay.")],
+          nextCursor: null,
+        };
+      },
+      "tiktok.profile": (body) => ({ handle: body.handle, followers: 900, bio: "potter" }),
+      "tiktok.profile_region": (body) => ({ handle: body.handle, profileUrl: "", region: body.handle === "bea" ? "US" : "CA" }),
+    });
+    const f1 = () => [
+      toolCall("f1", "finish", {
+        answer: "Potters in the US.",
+        checks: [{ kind: "proof_region", value: "US", from: "assumption" }],
+        creators: [
+          { handle: "bea", proof_video_id: "720", criteria: [] },
+          { handle: "amber", proof_video_id: "721", criteria: [] },
+        ],
+      }),
+    ];
+    const f2 = () => [toolCall("f2", "finish", { answer: "Potters.", creators: [{ handle: "amber", proof_video_id: "721", criteria: [] }] })];
+    const search2 = toolCall("s2", "search_videos", { query: "throwing clay" });
+    const out = await run(api, [() => [search], f1, () => [search2], f2]);
+    expect(requests(api, "tiktok.profile_region").map((r) => r.body.handle)).toEqual(["bea", "amber"]);
+    const amber = out.answer.creators.find((c) => c.handle === "amber");
+    expect(amber?.homeCountry).toBe("CA");
+    expect(amber?.criteria.find((c) => c.check?.kind === "proof_region")?.state).toBe("contradicted");
+  });
 });

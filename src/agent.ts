@@ -69,7 +69,7 @@ export async function runAgent(question: string, tier: Tier, services: Services,
     }
     if (state.accepted) return await closeSession(session, state.accepted, "model", state.dropped);
     if (state.fallback) {
-      const earlier = checkAgain(session, state.fallback);
+      const earlier = await checkAgain(session, state.fallback, session.trace.at(-1)?.toolCalls ?? []);
       const verified = await verifyAccepted(session, earlier.kept);
       if (session.verify) emit(session, verifyStep(session.verify));
       return await closeSession(session, verified.kept, "model", [...earlier.failures, ...verified.notes]);
@@ -172,12 +172,9 @@ async function runTurn(session: Session, messages: ChatMessage[], turn: number, 
   });
   for (const [i, call] of finishes.entries()) {
     const parsed = i === finishes.length - 1 ? parseFinish(JSON.parse(call.function.arguments) as Record<string, unknown>) : null;
-    if (parsed) {
-      const needsCountry = withQuestionChecks(session.ctx.questionChecks, parsed.checks).some((c) => c.kind === "proof_region");
-      await lookUpListed(session, [...parsed.creators, ...parsed.closeNamed], needsCountry, traced);
-    }
+    if (parsed) await lookUpFinish(session, parsed, traced);
     const at = sinceStart(session);
-    const result = parsed ? await handleFinish(session, parsed, removedIn.get(call.id) ?? 0, terminal, state) : { ignored: "only the last finish counts" };
+    const result = parsed ? await handleFinish(session, parsed, removedIn.get(call.id) ?? 0, terminal, state, traced) : { ignored: "only the last finish counts" };
     const done: TraceToolCall = { name: "finish", args: call.function.arguments, result, startedMs: at, ms: sinceStart(session) - at, costUsd: 0, fetched: [] };
     traced.push(done);
     emit(session, toolStep(done, () => null, () => null));
@@ -191,6 +188,11 @@ async function runTurn(session: Session, messages: ChatMessage[], turn: number, 
     messages.push({ role: "user", content: progressNote(inspected, Math.max(0, budget.spendableUsd), budget.limitUsd, MAX_TURNS - turn, session.intake.wanted) });
   }
   return null;
+}
+
+async function lookUpFinish(session: Session, parsed: FinishArgs, traced: TraceToolCall[]): Promise<void> {
+  const needsCountry = withQuestionChecks(session.ctx.questionChecks, parsed.checks).some((c) => c.kind === "proof_region");
+  await lookUpListed(session, [...parsed.creators, ...parsed.closeNamed], needsCountry, traced);
 }
 
 /**
@@ -209,16 +211,29 @@ async function lookUpListed(session: Session, named: Named[], needsCountry: bool
 }
 
 /**
- * A rejected finish checked again: its limits decided on the evidence as it stands now (a later search
- * can change a video's region), with no new lookup; its failed claims removed and listed.
+ * A rejected finish checked again: any newly evidenced creators it names get their profile and, if
+ * this finish has a country limit, home country first; its limits are then decided on the evidence
+ * as it stands now (a later search can change a video's region), and its failed claims removed and listed.
  */
-function checkAgain(session: Session, fallback: NonNullable<FinishState["fallback"]>): { kept: FinishArgs; failures: DroppedClaim[] } {
+async function checkAgain(
+  session: Session,
+  fallback: NonNullable<FinishState["fallback"]>,
+  traced: TraceToolCall[],
+): Promise<{ kept: FinishArgs; failures: DroppedClaim[] }> {
+  await lookUpFinish(session, fallback.parsed, traced);
   const checked = checkFinish(session, fallback.parsed);
   const failures = fallback.contactsRemoved > 0 ? [CONTACT_IN_TEXT, ...checked.failures] : checked.failures;
   return { kept: checked.kept, failures: [...failures, ...checked.notes] };
 }
 
-async function handleFinish(session: Session, parsed: FinishArgs, contactsRemoved: number, noMoreTurns: boolean, state: FinishState): Promise<Record<string, unknown>> {
+async function handleFinish(
+  session: Session,
+  parsed: FinishArgs,
+  contactsRemoved: number,
+  noMoreTurns: boolean,
+  state: FinishState,
+  traced: TraceToolCall[],
+): Promise<Record<string, unknown>> {
   const checked = checkFinish(session, parsed);
   // Validation can move a close nominee into creators, so both lists are judged as it kept them.
   if (isEmptyFinish({ ...parsed, creators: checked.kept.creators, close: checked.kept.close })) {
@@ -232,7 +247,8 @@ async function handleFinish(session: Session, parsed: FinishArgs, contactsRemove
     return { accepted: false, failed_claims: failures, instruction: "Fix or remove these claims and call finish again." };
   }
   // A retry that lists fewer creators than the rejected finish's passing claims would leave the visitor with less (q04, 2026-12-05).
-  const again = state.fallback ? checkAgain(session, state.fallback) : null;
+  const fallbackMax = state.fallback ? state.fallback.parsed.creators.length + state.fallback.parsed.closeNamed.length : 0;
+  const again = state.fallback && checked.kept.creators.length < fallbackMax ? await checkAgain(session, state.fallback, traced) : null;
   const earlier = again && checked.kept.creators.length < again.kept.creators.length ? again : null;
   const done = await verifyAccepted(session, earlier?.kept ?? checked.kept);
   state.accepted = done.kept;
