@@ -1,6 +1,5 @@
 "use client";
 
-import { LOGOS } from "@/brand/logos";
 import { DEV_TOOLS } from "./devTools";
 import { useViewState, type ViewPatch } from "./useViewState";
 
@@ -33,7 +32,7 @@ function Group({ title, choices, onPick }: { title: string; choices: Choice[]; o
   );
 }
 
-/** Dev-only controls for tier, viewer and logo. Never rendered in a production build. */
+/** Dev-only controls for tier and viewer. Never rendered in a production build. */
 export function DevBar() {
   const [state, update] = useViewState();
   if (!DEV_TOOLS) return null;
@@ -59,12 +58,7 @@ export function DevBar() {
             { label: "Asker", active: state.asker === true, patch: { as: "asker" } },
           ]}
         />
-        <Group
-          title="Logo"
-          onPick={update}
-          choices={LOGOS.map((logo) => ({ label: logo.id, active: state.logo === logo, patch: { logo: logo.id } }))}
-        />
-        <a href={`/brand/social.png?logo=${state.logo.id}`} target="_blank" rel="noopener" className="text-dev-fg-muted underline underline-offset-2 hover:text-dev-fg">
+        <a href="/brand/social.png" target="_blank" rel="noopener" className="text-dev-fg-muted underline underline-offset-2 hover:text-dev-fg">
           Social preview
         </a>
       </div>

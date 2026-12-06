@@ -13,7 +13,6 @@ export type ColorTokens<Role extends string> = Readonly<Record<Role, string>>;
 export type Colors<Role extends string> = Readonly<Record<Role, string>>;
 
 interface Drawings<Role extends string> {
-  name: string;
   tokens: ColorTokens<Role>;
   /** The small mark, drawn on MARK_VIEWBOX. */
   Face: ComponentType<{ colors: Colors<Role> }>;
@@ -22,10 +21,8 @@ interface Drawings<Role extends string> {
   figureViewBox: string;
 }
 
-/** One logo choice: a mascot, its letter, and its drawings painted in whatever colours the caller gives. */
+/** The logo: the mascot's drawings painted in whatever colours the caller gives. */
 export interface Logo {
-  id: string;
-  name: string;
   /** Every token the drawings use, for an image drawn on the server to read. */
   tokens: readonly string[];
   figureViewBox: string;
@@ -41,14 +38,12 @@ function aspect(viewBox: string): number {
   return width / height;
 }
 
-/** A mascot as a logo choice. Its colours stay in its own files; this only paints its roles from tokens. */
-export function mascotLogo<Role extends string>(id: string, drawings: Drawings<Role>): Logo {
-  const { name, tokens, Face, Figure, figureViewBox } = drawings;
+/** A mascot as the logo. Its colours stay in its own files; this only paints its roles from tokens. */
+export function mascotLogo<Role extends string>(drawings: Drawings<Role>): Logo {
+  const { tokens, Face, Figure, figureViewBox } = drawings;
   const colors = (paint: Paint) =>
     Object.fromEntries(Object.entries<string>(tokens).map(([role, token]) => [role, paint(token)])) as Colors<Role>;
   return {
-    id,
-    name,
     tokens: [...new Set(Object.values<string>(tokens))],
     figureViewBox,
     figureAspect: aspect(figureViewBox),

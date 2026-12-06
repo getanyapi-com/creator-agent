@@ -38,29 +38,12 @@
   --dev-active: oklch(0.3 0.05 80);
   --dev-active-fg: oklch(0.97 0.04 95);
 
-  /* The eyes, outline, screen and tile the mascots share (src/brand/mascots/). The tab icon, app icon and
+  /* The mascot's eyes and the tile behind its face in the icons (src/brand/mascots/). The tab icon, app icon and
      social preview are images drawn on the server, which reads these light values from this file
      (src/brand/tokenColors.ts). */
   --mark-sclera: oklch(1 0 0);
   --mark-pupil: oklch(0.145 0 0);
-  --mark-line: var(--fg);
-  --mark-iris: var(--accent-text);
   --mark-tile: var(--accent);
-
-  /* The Eyes mascot (src/brand/mascots/): the screen of the phone the two of them share. */
-  --mascot-eyes-screen: var(--accent);
-
-  /* Mascot "Owl" (src/brand/mascots/): a night owl up too late, its face lit by the reel it is watching.
-     The eyes are the mark's own sclera and pupil; the outline is --mark-line. */
-  --mascot-owl-body: oklch(0.38 0.09 272);
-  --mascot-owl-beak: oklch(0.8 0.15 75);
-  --mascot-owl-screen: oklch(0.88 0.09 220);
-
-  /* The raccoon mascot (src/brand/mascots/): grey fur, the dark bandit mask that frames the eyes, and
-     the pale fur of the brows and muzzle. Its eyes take --mark-sclera and --mark-pupil. */
-  --mascot-raccoon-fur: oklch(0.62 0.012 260);
-  --mascot-raccoon-mask: oklch(0.24 0.01 260);
-  --mascot-raccoon-pale: oklch(0.96 0.004 260);
 
   /* Mascot "Potato", a couch potato watching reels (src/brand/mascots/). Skin and its outline stay a
      potato in either theme; the phone is always dark and its screen glows light. */
@@ -69,15 +52,6 @@
   --mascot-potato-phone: oklch(0.2 0 0);
   --mascot-potato-screen: oklch(0.9 0.07 245);
   --mascot-potato-couch: var(--accent-line);
-
-  /* Cat, the mascot direction drawn in src/brand/mascots/Cat*.tsx: a ginger loaf and the phone it stares into.
-     Its eyes and outline are the mark's own tokens. */
-  --mascot-cat-fur: oklch(0.76 0.13 60);
-  --mascot-cat-screen: var(--accent);
-
-  /* The Camera mascot (src/brand/mascots/): a movie camera whose two film reels are its eyes. */
-  --mascot-camera-body: oklch(0.36 0.11 264);
-  --mascot-camera-lens: oklch(0.2 0.03 264);
 
   --radius-control: 10px;
   --radius-card: 14px;
@@ -103,33 +77,15 @@
   --danger: oklch(0.52 0.17 27);
   --danger-fg: oklch(1 0 0);
 
-  /* An eyeball stays white in the dark; its outline turns light so the shape still has an edge. */
+  /* An eyeball stays white in the dark. */
   --mark-sclera: oklch(0.97 0 0);
   --mark-pupil: oklch(0.17 0 0);
-
-  /* Brighter than the dark accent, which goes dull inside the black phone and vanishes at 16 pixels. */
-  --mascot-eyes-screen: oklch(0.62 0.16 266);
-
-  /* The owl lightens a step so its indigo still separates from the dark page. */
-  --mascot-owl-body: oklch(0.46 0.1 272);
-  --mascot-owl-beak: oklch(0.8 0.14 75);
-  --mascot-owl-screen: oklch(0.86 0.09 220);
-
-  /* The raccoon's fur lifts a little off the dark page; the mask stays darker than the fur around it. */
-  --mascot-raccoon-fur: oklch(0.66 0.012 260);
-  --mascot-raccoon-mask: oklch(0.2 0.01 260);
-  --mascot-raccoon-pale: oklch(0.94 0.004 260);
 
   --mascot-potato-skin: oklch(0.78 0.085 78);
   --mascot-potato-line: oklch(0.32 0.05 55);
   --mascot-potato-phone: oklch(0.14 0 0);
   --mascot-potato-screen: oklch(0.86 0.08 245);
   --mascot-potato-couch: oklch(0.36 0.06 268);
-
-  --mascot-cat-fur: oklch(0.72 0.12 60);
-
-  --mascot-camera-body: oklch(0.58 0.14 266);
-  --mascot-camera-lens: oklch(0.16 0.02 264);
 
   --dev-bg: oklch(0.3 0.05 85);
   --dev-border: oklch(0.38 0.06 85);

@@ -7,10 +7,8 @@ import "./globals.css";
 import "@/auth/clerk.css";
 import { CLERK_APPEARANCE } from "@/auth/appearance";
 import { ThemeScript } from "@/components/ThemeScript";
-import { BrandHead } from "@/brand/BrandHead";
 import { SOCIAL_ALT, SOCIAL_SIZE } from "@/brand/social";
 import { DevBar } from "@/dev/DevBar";
-import { DEV_TOOLS } from "@/dev/devTools";
 import { DESCRIPTION, PRODUCT_NAME, PRODUCT_NAME_WITH_PROVIDER } from "@/lib/brand";
 import { appUrl } from "@/server/config";
 
@@ -62,7 +60,6 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <body>
           <Suspense fallback={null}>
             <DevBar />
-            {DEV_TOOLS && <BrandHead />}
           </Suspense>
           {children}
         </body>
