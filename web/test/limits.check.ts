@@ -7,11 +7,43 @@ import { houseSpend, questionClaims, runs } from "@/db/schema";
 import { admitRun } from "@/server/live/admit";
 import { newRunId, type RunMeta } from "@/server/live/store";
 import { readRun } from "@/server/liveRun";
-import { fake } from "./fakeServer";
+import { fake, settled } from "./fakeServer";
 import { DEAD_OWNER, seedRun } from "./seed";
 
-const ask = (body: BodyInit) => POST(new Request("http://check.invalid/api/runs", { method: "POST", body }));
+/** Questions each check admitted; their research runs on after the answer and is waited for before the next check truncates. */
+const admitted: string[] = [];
+const ask = async (body: BodyInit) => {
+  const res = await POST(new Request("http://check.invalid/api/runs", { method: "POST", body }));
+  if (res.status === 200) admitted.push(((await res.clone().json()) as { id: string }).id);
+  return res;
+};
 const askQuestion = (question: string) => ask(JSON.stringify({ question }));
+
+/** Each give-back a run made, by run id, so a check can wait for the run's last write. */
+const { releases } = vi.hoisted(() => ({ releases: new Map<string, Promise<void>>() }));
+vi.mock("@/auth/questionQuota", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/auth/questionQuota")>();
+  return {
+    ...real,
+    releaseQuestion: (runId: string) => {
+      const done = real.releaseQuestion(runId);
+      releases.set(runId, done);
+      return done;
+    },
+  };
+});
+
+/**
+ * Resolves once an admitted question has failed and been given back. Here every admitted question fails having spent nothing,
+ * and it is given back only after the run is ended, even when there is no claim to delete (SELF_HOSTED); a truncate that
+ * overlapped either write deadlocked with it in CI (Postgres 40P01).
+ */
+async function givenBack(runId: string): Promise<void> {
+  await settled(runId);
+  while (!releases.has(runId)) await new Promise<void>((resolve) => setImmediate(resolve));
+  await releases.get(runId);
+  releases.delete(runId);
+}
 const counted = async () => (await db().select({ n: count() }).from(questionClaims))[0]?.n;
 const started = async () => (await db().select({ n: count() }).from(runs))[0]?.n;
 const today = () => new Date().toISOString().slice(0, 10);
@@ -23,7 +55,8 @@ beforeEach(async () => {
   fake.services = null;
 });
 
-afterEach(() => {
+afterEach(async () => {
+  for (const id of admitted.splice(0)) await givenBack(id);
   vi.unstubAllEnvs();
 });
 
