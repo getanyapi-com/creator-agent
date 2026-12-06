@@ -22,8 +22,3 @@ const MAX_ORIGINAL_BYTES_PER_SECOND = 186_612;
  */
 export const MAX_ORIGINAL_BYTES = MAX_ORIGINAL_BYTES_PER_SECOND * MAX_WATCH_SECONDS;
 
-/**
- * GLM, the fallback watcher, is sent the original file itself: Surplus Intelligence takes inputs up
- * to about 7.5 MB and the spec sends originals under 7 MB. A video only Qwen can take has no fallback.
- */
-export const GLM_MAX_ORIGINAL_BYTES = 7_000_000;

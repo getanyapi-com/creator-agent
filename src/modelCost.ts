@@ -52,11 +52,11 @@ export function bytesBoundUsd(prices: ModelPrices, models: string[], bytes: numb
 /**
  * Video and audio tokens billed per second of video, by watcher. Qwen on the downscaled copy, measured
  * on 2026-11-20 (prompt_tokens_details): 1,982 video + 58 audio tokens for 8 s (255/s), 227 to 232/s
- * from 30 to 150 s; on 2026-11-21 (round 4, B3, 19 calls) 227 to 233/s. GLM on the original, measured
- * on 2026-11-21 (8 calls that received the video): 781 to 1,217/s. The highest of each is its allowance.
+ * from 30 to 150 s; on 2026-11-21 (round 4, B3, 19 calls) 227 to 233/s. Muse on the same copy, measured
+ * on 2026-12-06 (5 videos, 10 to 157 s): 164 to 175/s. The highest of each is its allowance.
  */
 export const QWEN_VIDEO_TOKENS_PER_SECOND = 255;
-export const GLM_VIDEO_TOKENS_PER_SECOND = 1217;
+export const MUSE_VIDEO_TOKENS_PER_SECOND = 175;
 /** The shortest measured video; below it the per-second rate was not measured, so shorter ones count as this long. */
 const MIN_VIDEO_SECONDS = 8;
 /**

@@ -1,16 +1,20 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { contactsIn } from "../bench/score/contactDetector.ts";
 import { runAgent } from "../src/agent.ts";
 import { Budget } from "../src/budget.ts";
 import { MemoryContactStore } from "../src/contactStore.ts";
 import type { VideoRow } from "../src/evidence.ts";
 import type { ChatModel, ChatRequest, Completion } from "../src/llm.ts";
-import { GLM_VIDEO_TOKENS_PER_SECOND, QWEN_OUTPUT_HOLD_TOKENS, QWEN_VIDEO_TOKENS_PER_SECOND, videoBoundUsd } from "../src/modelCost.ts";
+import { MODEL_MAX_TOKENS } from "../src/limits.ts";
+import { MUSE_VIDEO_TOKENS_PER_SECOND, QWEN_OUTPUT_HOLD_TOKENS, QWEN_VIDEO_TOKENS_PER_SECOND, videoBoundUsd } from "../src/modelCost.ts";
 import { cleanWatch, watchForModel } from "../src/tools/inspectVideo.ts";
 import { fakeAnyApi, ScriptedModel, searchRow, services, toolCall } from "./fakes.ts";
 import { fetchVideoFile } from "../src/video/fetchVideo.ts";
 import { MAX_ORIGINAL_BYTES, MAX_WATCH_SECONDS } from "../src/video/limits.ts";
-import { GLM_VIDEO_MAX_TOKENS, QWEN_TIMEOUT_MS, WATCH_PROMPT, watchVideo } from "../src/video/watch.ts";
+import { QWEN_TIMEOUT_MS, WATCH_PROMPT, watchVideo } from "../src/video/watch.ts";
+
+// ffmpeg cannot downscale the fake bytes these tests fetch, so the downscale step hands back a stand-in copy.
+vi.mock("../src/video/downscale.ts", () => ({ downscaleVideo: async () => new Uint8Array(5) }));
 
 describe("fetchVideoFile", () => {
   const file = (bytes: number, headers: Record<string, string> = {}) => new Response(new Uint8Array(bytes), { status: 200, headers });
@@ -75,6 +79,7 @@ describe("fetchVideoFile", () => {
 
 class VideoModel implements ChatModel {
   readonly calls: string[] = [];
+  readonly requests: ChatRequest[] = [];
   readonly #replies: Record<string, string | Error>;
   readonly #costUsd: number;
 
@@ -89,6 +94,7 @@ class VideoModel implements ChatModel {
   async complete(model: string, request: ChatRequest): Promise<Completion> {
     const part = (request.messages[0]?.content as { type: string }[])[1];
     this.calls.push(`${model} ${part?.type ?? ""} ${request.timeoutMs}`);
+    this.requests.push(request);
     const reply = this.#replies[model] ?? "";
     if (reply instanceof Error) throw reply;
     return { content: reply, toolCalls: [], costUsd: this.#costUsd, finishReason: "stop", promptTokens: this.#promptTokens[model] ?? null };
@@ -109,8 +115,9 @@ describe("watchVideo", () => {
     const qwen = videoBoundUsd(prices, "q", 500, 60, QWEN_OUTPUT_HOLD_TOKENS, QWEN_VIDEO_TOKENS_PER_SECOND);
     expect(qwen).toBeGreaterThan(0.4 * (255 * 60 * 1.5e-7 + 12_159 * 4.7e-7));
     const llm = new VideoModel({ g: watchJson, q: watchJson });
-    const budget = new Budget(qwen / 2);
-    const out = await watchVideo({ llm, budget, prices, original: new Uint8Array(10), ...counted(new Uint8Array(5)), seconds: 60, models });
+    const muse = videoBoundUsd(prices, "g", 500, 60, MODEL_MAX_TOKENS, MUSE_VIDEO_TOKENS_PER_SECOND);
+    const budget = new Budget(Math.min(qwen, muse) / 2);
+    const out = await watchVideo({ llm, budget, prices, ...counted(new Uint8Array(5)), seconds: 60, models });
     expect(out).toMatchObject({ error: expect.stringContaining("budget has no room") });
     expect(llm.calls).toEqual([]);
     expect(budget.spentUsd).toBe(0);
@@ -119,34 +126,48 @@ describe("watchVideo", () => {
   it("has Qwen watch the downscaled copy first, waited for up to its limit, and settles at the billed cost", async () => {
     const llm = new VideoModel({ g: watchJson, q: watchJson });
     const budget = new Budget(1);
-    const out = await watchVideo({ llm, budget, prices, original: new Uint8Array(10), ...counted(new Uint8Array(5)), seconds: 30, models });
+    const out = await watchVideo({ llm, budget, prices, ...counted(new Uint8Array(5)), seconds: 30, models });
     expect(out).toMatchObject({ model: "q", fallbackReason: null });
     expect(llm.calls).toEqual([`q video_url ${QWEN_TIMEOUT_MS}`]);
     expect(budget.modelUsd).toBeCloseTo(0.000004, 12);
   });
 
-  it("has GLM watch the original as a video part only when Qwen fails, and records which model watched and why", async () => {
+  it("asks both models for JSON and has Muse watch the same downscaled copy when Qwen fails, downscaling once", async () => {
     const llm = new VideoModel({ q: new Error("timed out"), g: watchJson });
-    const out = await watchVideo({ llm, budget: new Budget(1), prices, original: new Uint8Array(10), ...counted(new Uint8Array(5)), seconds: 30, models });
+    const small = counted(new Uint8Array([1, 2, 3]));
+    const out = await watchVideo({ llm, budget: new Budget(1), prices, ...small, seconds: 30, models });
     expect(out).toMatchObject({ model: "g", fallbackReason: expect.stringContaining("timed out") });
     expect(llm.calls.map((c) => c.split(" ").slice(0, 2).join(" "))).toEqual(["q video_url", "g video_url"]);
+    expect(llm.requests.map((r) => r.json)).toEqual([true, true]);
+    const [first, second] = llm.requests.map((r) => (r.messages[0]?.content as unknown[])[1]);
+    expect(second).toEqual(first);
+    expect(first).toEqual({ type: "video_url", video_url: { url: `data:video/mp4;base64,${Buffer.from([1, 2, 3]).toString("base64")}` } });
+    expect(small.made.count).toBe(1);
   });
 
-  it("does not send an original larger than the video path takes to GLM", async () => {
+  it("falls back on an unreadable Qwen reply whatever the original's size, held at the agent's output limit", async () => {
     const llm = new VideoModel({ q: "not json", g: watchJson });
-    const out = await watchVideo({ llm, budget: new Budget(1), prices, original: new Uint8Array(7_000_001), ...counted(new Uint8Array(5)), seconds: 30, models });
-    expect(out).toMatchObject({ error: expect.stringContaining("not the JSON") });
-    expect(llm.calls.map((c) => c.split(" ")[0])).toEqual(["q"]);
+    const out = await watchVideo({ llm, budget: new Budget(1), prices, ...counted(new Uint8Array(5)), seconds: 30, models });
+    expect(out).toMatchObject({ model: "g", fallbackReason: expect.stringContaining("not the JSON") });
+    expect(llm.requests[1]?.maxTokens).toBe(MODEL_MAX_TOKENS);
   });
 
-  it("bounds the GLM fallback at its own measured rate of video tokens per second", async () => {
-    const glm = videoBoundUsd(prices, "g", Buffer.byteLength(WATCH_PROMPT), 60, GLM_VIDEO_MAX_TOKENS, GLM_VIDEO_TOKENS_PER_SECOND);
-    const llm = new VideoModel({ q: new Error("timed out"), g: watchJson });
-    const budget = new Budget(1);
-    await watchVideo({ llm, budget, prices, original: new Uint8Array(10), ...counted(new Uint8Array(5)), seconds: 60, models });
-    expect(glm).toBeGreaterThan(0.4 * 1217 * 60 * 1.2e-7);
-    const tight = new Budget(glm / 2);
-    const refused = await watchVideo({ llm: new VideoModel({ q: new Error("timed out"), g: watchJson }), budget: tight, prices, original: new Uint8Array(10), ...counted(new Uint8Array(5)), seconds: 60, models });
+  it("calls neither model when there is no downscaled copy", async () => {
+    const llm = new VideoModel({ q: watchJson, g: watchJson });
+    const out = await watchVideo({ llm, budget: new Budget(1), prices, downscale: async () => { throw new Error("ffmpeg failed"); }, seconds: 30, models });
+    expect(out).toEqual({ error: "no downscaled copy for the video model" });
+    expect(llm.calls).toEqual([]);
+  });
+
+  it("bounds the Muse fallback at its own measured rate of video tokens per second", async () => {
+    const muse = videoBoundUsd(prices, "g", Buffer.byteLength(WATCH_PROMPT), 60, MODEL_MAX_TOKENS, MUSE_VIDEO_TOKENS_PER_SECOND);
+    expect(muse).toBeGreaterThan(0.4 * 175 * 60 * 1.2e-7);
+    const qwen = videoBoundUsd(prices, "q", Buffer.byteLength(WATCH_PROMPT), 60, QWEN_OUTPUT_HOLD_TOKENS, QWEN_VIDEO_TOKENS_PER_SECOND);
+    const fits = new Budget(qwen + muse);
+    const ok = await watchVideo({ llm: new VideoModel({ q: new Error("timed out"), g: watchJson }, 0), budget: fits, prices, ...counted(new Uint8Array(5)), seconds: 60, models });
+    expect(ok).toMatchObject({ model: "g" });
+    const tight = new Budget(qwen + muse / 2);
+    const refused = await watchVideo({ llm: new VideoModel({ q: new Error("timed out"), g: watchJson }, 0), budget: tight, prices, ...counted(new Uint8Array(5)), seconds: 60, models });
     expect(refused).toMatchObject({ error: expect.stringContaining("budget has no room") });
   });
 
@@ -154,17 +175,17 @@ describe("watchVideo", () => {
     const prompt = Buffer.byteLength(WATCH_PROMPT);
     const noVideo = JSON.stringify({ observations: [{ at: "0:00", what: "No video content was accessible." }] });
     const llm = new VideoModel({ q: new Error("timed out"), g: noVideo }, 0.000004, { g: 119 });
-    const out = await watchVideo({ llm, budget: new Budget(1), prices, original: new Uint8Array(10), ...counted(new Uint8Array(5)), seconds: 30, models });
+    const out = await watchVideo({ llm, budget: new Budget(1), prices, ...counted(new Uint8Array(5)), seconds: 30, models });
     expect(out).toMatchObject({ error: expect.stringContaining("did not receive the video") });
     const seen = new VideoModel({ q: watchJson }, 0.000004, { q: prompt + 6000 });
-    expect(await watchVideo({ llm: seen, budget: new Budget(1), prices, original: new Uint8Array(10), ...counted(new Uint8Array(5)), seconds: 30, models })).toMatchObject({ model: "q" });
+    expect(await watchVideo({ llm: seen, budget: new Budget(1), prices, ...counted(new Uint8Array(5)), seconds: 30, models })).toMatchObject({ model: "q" });
   });
 
   it("holds Qwen at the largest output measured and books anything billed above it as house cost, never the question's", async () => {
     const hold = videoBoundUsd(prices, "q", Buffer.byteLength(WATCH_PROMPT), 12, QWEN_OUTPUT_HOLD_TOKENS, QWEN_VIDEO_TOKENS_PER_SECOND);
     const llm = new VideoModel({ q: watchJson }, hold * 3);
     const budget = new Budget(hold * 1.5);
-    const out = await watchVideo({ llm, budget, prices, original: new Uint8Array(10), ...counted(new Uint8Array(5)), seconds: 12, models });
+    const out = await watchVideo({ llm, budget, prices, ...counted(new Uint8Array(5)), seconds: 12, models });
     expect(out).toMatchObject({ model: "q" });
     expect(budget.spentUsd).toBeCloseTo(hold, 12);
     expect(budget.houseUsd).toBeCloseTo(hold * 2, 12);
@@ -200,7 +221,7 @@ describe("inspect_video and the instance's video slots", () => {
     const agent = new ScriptedModel([() => [toolCall("s", "search_videos", { query: "x" })], () => [toolCall("w", "inspect_video", { video: "721" })], () => [toolCall("f", "finish", { answer: "Done." })]]);
     const llm: ChatModel = {
       complete: async (model, request) => {
-        if (model !== "fake-video-2") return agent.complete(model, request);
+        if (model !== "fake-video") return agent.complete(model, request);
         events.push(`watched ${inSlot ? "inside" : "outside"} the slot`);
         return { content: watchJson, toolCalls: [], finishReason: "stop", promptTokens: 10_000, completionTokens: 10 } as Completion;
       },
@@ -217,11 +238,35 @@ describe("inspect_video and the instance's video slots", () => {
     };
     try {
       const out = await runAgent("Find study creators", { kind: "free" }, { ...services(api.make, llm), videoSlot });
-      expect(out.trace[1]?.toolCalls[0]?.result).toMatchObject({ watched_by: "fake-video-2" });
+      expect(out.trace[1]?.toolCalls[0]?.result).toMatchObject({ watched_by: "fake-video" });
     } finally {
       globalThis.fetch = realFetch;
     }
     expect(events).toEqual(["slot taken", "file fetched inside the slot", "watched inside the slot", "slot given back"]);
+  });
+});
+
+describe("inspect_video when both video models fail", () => {
+  it("offers the transcript instead", async () => {
+    const api = fakeAnyApi({
+      "tiktok.search_keyword": () => ({ videos: [searchRow("721", "amber", 340)] }),
+      "tiktok.video_download": () => ({ sdVideoUrl: "https://v16m.tiktokcdn-us.com/a.mp4", durationSeconds: 10 }),
+    });
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = async () => new Response(new Uint8Array(100));
+    const agent = new ScriptedModel([() => [toolCall("s", "search_videos", { query: "x" })], () => [toolCall("w", "inspect_video", { video: "721" })], () => [toolCall("f", "finish", { answer: "Done." })]]);
+    const llm: ChatModel = {
+      complete: async (model, request) => {
+        if (!model.startsWith("fake-video")) return agent.complete(model, request);
+        throw new Error("timed out");
+      },
+    };
+    try {
+      const out = await runAgent("Find study creators", { kind: "free" }, services(api.make, llm));
+      expect(out.trace[1]?.toolCalls[0]?.result).toMatchObject({ error: expect.stringContaining("video models failed"), instead: "read_transcript gives what is said in it" });
+    } finally {
+      globalThis.fetch = realFetch;
+    }
   });
 });
 

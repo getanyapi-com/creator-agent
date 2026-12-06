@@ -39,12 +39,11 @@ async function watchFile(ctx: ToolContext, video: VideoRow, fileUrl: string, sta
     llm: ctx.llm,
     budget: ctx.spend,
     prices: ctx.modelPrices,
-    original: file.bytes,
     downscale: () => downscaleVideo(file.bytes),
     seconds,
     models: ctx.videoModels,
   });
-  if ("error" in watched) return { video: video.id, error: `video models failed: ${watched.error}` };
+  if ("error" in watched) return { video: video.id, error: `video models failed: ${watched.error}`, instead: "read_transcript gives what is said in it" };
   const row = cleanWatch(video, watched, ctx.contacts);
   ctx.store.putWatch(row);
   return watchForModel(row, video);

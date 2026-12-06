@@ -10,7 +10,6 @@ import type { ChatModel, ContentPart } from "../src/llm.ts";
 import { readPublishedPrices } from "../src/prices.ts";
 import { downscaleVideo } from "../src/video/downscale.ts";
 import { fetchVideoFile } from "../src/video/fetchVideo.ts";
-import { GLM_MAX_ORIGINAL_BYTES } from "../src/video/limits.ts";
 import { probeSeconds } from "../src/video/probe.ts";
 import { WATCH_PROMPT } from "../src/video/watch.ts";
 import { VIDEO_MODELS } from "../src/models.ts";
@@ -20,7 +19,7 @@ import { OUT_DIR } from "./questions.ts";
 const run = promisify(execFile);
 
 /**
- * Round 4, B3: the videos the Qwen and GLM watchers are compared on, at lengths of about 15, 30, 60,
+ * Round 4, B3: the videos the primary and fallback watchers are compared on, at lengths of about 15, 30, 60,
  * 90 and 150 s, picked from saved runs; `spokenHook` marks those whose hook is said, not written.
  * Four of the first ten picked had originals over the video path's file limit, so more were added
  * at those lengths.
@@ -47,14 +46,12 @@ export const COMPARE_VIDEOS = [
 
 /** The contract's AnyAPI allowance for this comparison (round 4, B3: under $0.10). */
 const DATA_LIMIT_USD = 0.1;
-/** The earlier GLM probe answered at this output limit (round 4, B3: "max_tokens 6000"). */
-const GLM_MAX_TOKENS = 6000;
-/** Videos compared at once; each runs its three calls together. */
+/** Videos compared at once; each runs its two calls together. */
 const VIDEOS_AT_ONCE = 2;
 
 interface CallRecord {
   video: string;
-  variant: "qwen-small" | "glm-original" | "glm-original-transcript";
+  variant: "primary-small" | "fallback-small";
   model: string;
   ms: number;
   costUsd: number | null;
@@ -70,7 +67,7 @@ const dataUrl = (bytes: Uint8Array): string => `data:video/mp4;base64,${Buffer.f
 async function call(llm: ChatModel, video: string, variant: CallRecord["variant"], model: string, parts: ContentPart[], maxTokens: number): Promise<CallRecord> {
   const started = Date.now();
   try {
-    const done = await llm.complete(model, { models: [model], messages: [{ role: "user", content: parts }], maxTokens, timeoutMs: MODEL_TIMEOUT_MS });
+    const done = await llm.complete(model, { models: [model], messages: [{ role: "user", content: parts }], maxTokens, timeoutMs: MODEL_TIMEOUT_MS, json: true });
     const content = typeof done.content === "string" ? done.content : "";
     return { video, variant, model, ms: Date.now() - started, costUsd: done.costUsd, promptTokens: done.promptTokens ?? null, completionTokens: done.completionTokens ?? null, finishReason: done.finishReason, content, error: null };
   } catch (err) {
@@ -87,9 +84,8 @@ async function contactSheets(file: string, seconds: number, dir: string, id: str
 }
 
 /**
- * Downloads each chosen video once, then has Qwen watch the downscaled copy and GLM the original,
- * alone and with the transcript. Files over the video path's limit are downloaded too, so Qwen is
- * timed on them; GLM is not sent an original over that limit, as in the agent.
+ * Downloads each chosen video once, then has the primary and the fallback watcher each watch the same
+ * downscaled copy, as in the agent. The transcript is saved beside them for checking the answers.
  */
 export async function videoCompare(only: string[]): Promise<string> {
   const key = readKey("ANYAPI_KEY_FILE");
@@ -109,22 +105,17 @@ export async function videoCompare(only: string[]): Promise<string> {
     const text = transcript.ok && typeof transcript.data?.transcript === "string" ? transcript.data.transcript : "";
     writeFileSync(`${path}/${v.id}-transcript.txt`, text);
     if (!file.ok) {
-      records.push({ video: v.id, variant: "qwen-small", model: VIDEO_MODELS.primary, ms: 0, costUsd: null, promptTokens: null, completionTokens: null, finishReason: null, content: "", error: file.error });
+      records.push({ video: v.id, variant: "primary-small", model: VIDEO_MODELS.primary, ms: 0, costUsd: null, promptTokens: null, completionTokens: null, finishReason: null, content: "", error: file.error });
       return;
     }
     writeFileSync(`${path}/${v.id}.mp4`, file.bytes);
     const seconds = (await probeSeconds(file.bytes)) ?? 0;
     await contactSheets(`${path}/${v.id}.mp4`, seconds, path, v.id);
     const small = await downscaleVideo(file.bytes);
-    const prompt: ContentPart = { type: "text", text: WATCH_PROMPT };
-    const withTranscript: ContentPart = { type: "text", text: `${WATCH_PROMPT}\nThe video's captions (what is said, with times):\n${text || "no captions"}` };
-    const original: ContentPart = { type: "video_url", video_url: { url: dataUrl(file.bytes) } };
-    const glm = file.bytes.byteLength <= GLM_MAX_ORIGINAL_BYTES;
+    const parts: ContentPart[] = [{ type: "text", text: WATCH_PROMPT }, { type: "video_url", video_url: { url: dataUrl(small) } }];
     const done = await Promise.all([
-      call(llm, v.id, "qwen-small", VIDEO_MODELS.primary, [prompt, { type: "video_url", video_url: { url: dataUrl(small) } }], MODEL_MAX_TOKENS),
-      ...(glm
-        ? [call(llm, v.id, "glm-original", VIDEO_MODELS.fallback, [prompt, original], GLM_MAX_TOKENS), call(llm, v.id, "glm-original-transcript", VIDEO_MODELS.fallback, [withTranscript, original], GLM_MAX_TOKENS)]
-        : []),
+      call(llm, v.id, "primary-small", VIDEO_MODELS.primary, parts, MODEL_MAX_TOKENS),
+      call(llm, v.id, "fallback-small", VIDEO_MODELS.fallback, parts, MODEL_MAX_TOKENS),
     ]);
     const meta = { video: v.id, author: v.author, seconds, originalBytes: file.bytes.byteLength, smallBytes: small?.byteLength ?? 0, spokenHook: v.spokenHook };
     writeFileSync(`${path}/${v.id}-meta.json`, JSON.stringify(meta, null, 2));
