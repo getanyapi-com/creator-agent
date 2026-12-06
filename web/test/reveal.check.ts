@@ -33,6 +33,6 @@ test("a production build answers a free account that claims the wallet tier with
 // Also shows the seeded run does reach Reveal, so the production check above is not passing by accident.
 test("a development build honours the dev bar's tier choice", async () => {
   vi.stubEnv("NODE_ENV", "development");
-  expect(await (await reveal("wallet")).json()).toEqual({ kind: "revealed", email, placeholder: false });
+  expect(await (await reveal("wallet")).json()).toEqual({ kind: "revealed", email, linkInBio: null, instagram: null, placeholder: false });
   expect(await (await reveal("free")).json()).toEqual({ kind: "needs-wallet" });
 });

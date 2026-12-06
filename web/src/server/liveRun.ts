@@ -1,4 +1,4 @@
-import { FREE_BUDGET_USD, revealContact, runAgent, toDisplay, type ProgressEvent, type RunOutput, type Tier as CoreTier } from "../../../src/index.ts";
+import { FREE_BUDGET_USD, revealContact, runAgent, toDisplay, type ProgressEvent, type RevealedContact, type RunOutput, type Tier as CoreTier } from "../../../src/index.ts";
 import { releaseQuestion } from "@/auth/questionQuota";
 import { toThread } from "@/data/adapter";
 import { feedItem } from "@/data/fixtures";
@@ -195,17 +195,19 @@ export async function yourQuestions(askerId: string): Promise<{ items: OwnFeedIt
 }
 
 /**
- * The email the core found in this creator's public bio, read from the private record at the moment
- * of a Reveal, for a creator (or close creator) the display object says has one; null when there is none, undefined
- * when the run is unknown to this viewer.
+ * The contact details the core found in this creator's public bio and profile link, read from the private record at the
+ * moment of a Reveal, for a creator (or close creator) the display object says has some; null when there are none,
+ * undefined when the run is unknown to this viewer.
  */
-export async function bioEmail(id: string, handle: string, viewerId: string): Promise<string | null | undefined> {
+export async function revealBioContact(id: string, handle: string, viewerId: string): Promise<RevealedContact | null | undefined> {
   const run = await readRun(id, viewerId);
   if (run === null) return undefined;
   const shown = run.display === null ? [] : [...run.display.creators, ...(run.display.close ?? [])];
   const creator = shown.find((c) => c.handle === handle.replace(/^@/, "").toLowerCase());
-  const record = creator?.hasPublicEmail === true ? await readRecord<RunOutput>(id) : null;
-  return record === null || creator === undefined ? null : revealContact(record, creator.handle).email;
+  const record = creator !== undefined && (creator.hasPublicContact ?? creator.hasPublicEmail) ? await readRecord<RunOutput>(id) : null;
+  if (record === null || creator === undefined) return null;
+  const contact = revealContact(record, creator.handle);
+  return contact.email === null && contact.linkInBio === null && contact.instagram === null ? null : contact;
 }
 
 /** Takes a live question off the front page and its link, for its asker only; another account's wallet question is missing to it, as everywhere. */

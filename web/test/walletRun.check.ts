@@ -9,7 +9,7 @@ import { db } from "@/db";
 import { houseSpend, runMedia, runs } from "@/db/schema";
 import { admitRun } from "@/server/live/admit";
 import { newRunId } from "@/server/live/store";
-import { bioEmail, liveFeed, readMedia, readRun } from "@/server/liveRun";
+import { liveFeed, readMedia, readRun, revealBioContact } from "@/server/liveRun";
 import { fakeAnyApi, ScriptedModel, services, toolCall } from "../../test/fakes.ts";
 import type { RunOutput } from "../../src/index.ts";
 import type { ToolCall } from "../../src/llm.ts";
@@ -78,7 +78,7 @@ test("a wallet question is private: to anyone but its asker it is not found, not
     expect(await readRun(id, viewer)).toBeNull();
     expect(await readMedia(id, "avatar-someone.jpg", viewer)).toBeNull();
   }
-  expect(await bioEmail(id, "someone", "another_account")).toBeUndefined();
+  expect(await revealBioContact(id, "someone", "another_account")).toBeUndefined();
   fake.user = "another_account";
   expect((await readThread(new Request(`http://check.invalid/api/runs/${id}`), { params: Promise.resolve({ id }) })).status).toBe(404);
   expect((await liveFeed()).map((item) => item.id)).not.toContain(id);

@@ -76,6 +76,7 @@ function toCreator(c: DisplayCreator, ctx: Context): CreatorView {
     postsPerWeek: c.postsPerWeek,
     proofVsUsualRatio: c.proofVsUsualRatio,
     hasPublicEmail: c.hasPublicEmail,
+    hasPublicContact: c.hasPublicContact ?? c.hasPublicEmail,
     proof: toVideo(c.proofVideo, ctx),
     criteria: c.criteria.map((k) => toCriterion(k, ctx)),
   };

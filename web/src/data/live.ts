@@ -44,6 +44,6 @@ export function changesStill(run: LiveRun): boolean {
 /** What pressing Reveal gives: a note that it needs a wallet, an address, a note that the bio had none, or why to try again. */
 export type RevealResult =
   | { kind: "needs-wallet" }
-  | { kind: "revealed"; email: string; placeholder: boolean }
+  | { kind: "revealed"; email: string | null; linkInBio: string | null; instagram: string | null; placeholder: boolean }
   | { kind: "none" }
   | { kind: "retry"; message: string };

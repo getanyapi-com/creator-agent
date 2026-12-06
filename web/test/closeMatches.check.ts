@@ -42,6 +42,6 @@ test("the media saver saves a close creator's avatar and cover, and Reveal answe
   fake.user = "free_account";
   vi.stubEnv("NODE_ENV", "development");
   const res = await POST(new Request("http://check.invalid/api/reveal", { method: "POST", body: JSON.stringify({ threadId: id, handle: "near", tier: "wallet" }) }));
-  expect(await res.json()).toEqual({ kind: "revealed", email, placeholder: false });
+  expect(await res.json()).toEqual({ kind: "revealed", email, linkInBio: null, instagram: null, placeholder: false });
   vi.unstubAllEnvs();
 });

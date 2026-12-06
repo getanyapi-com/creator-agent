@@ -36,7 +36,7 @@ export const WALLET = {
   noneLeftOffer: "Connect an AnyAPI wallet for no daily limit",
   /** The same stops on an instance where no wallet can connect. */
   revealNeedsWallet: "Contact details need a connected wallet.",
-  noPublicEmail: "No public email found.",
+  noPublicContact: "No public contact details found.",
 } as const;
 
 /** On a wallet question whose data calls stopped part-way: which stop it was, and what to do. */

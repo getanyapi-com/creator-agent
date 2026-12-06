@@ -42,6 +42,8 @@ export interface CreatorView {
   postsPerWeek: number | null;
   proofVsUsualRatio: number | null;
   hasPublicEmail: boolean;
+  /** Whether a Reveal has an email, a link in bio or a linked Instagram handle; on a thread saved before 2026-12-05, whether it has an email. */
+  hasPublicContact: boolean;
   proof: VideoView | null;
   criteria: CriterionView[];
   /** For a close creator only: the one limit of the question it misses and its measured value, written by the core's code. */

@@ -109,7 +109,7 @@ export function CreatorTile({ creator, section, reveal, onReveal }: Props) {
           {summary.contradicted > 0 && <span className="text-contradicted"> · {summary.contradicted} contradicted</span>}
         </p>
         <div className="pt-1">
-          <Reveal handle={creator.handle} hasEmail={creator.hasPublicEmail} result={reveal} onReveal={onReveal} />
+          <Reveal handle={creator.handle} hasContact={creator.hasPublicContact} result={reveal} onReveal={onReveal} />
         </div>
       </div>
     </div>

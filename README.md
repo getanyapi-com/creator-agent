@@ -33,9 +33,10 @@ subscription.
 ## What it never does
 
 - **No outreach.** It never sends a message, email or follow to anyone.
-- **No contact details on the page.** A creator's email address or phone number is never shown,
-  except through Reveal to a signed-in account with a connected wallet, and then only the email
-  the creator published in their own public bio.
+- **No contact details on the page.** A creator's contact details are never shown, except through
+  Reveal to a signed-in account with a connected wallet, and then only what the creator published
+  on their own profile: the email in their public bio, their link in bio, and the Instagram handle
+  their bio or profile link points to. A phone number is never shown.
 - **No subscription.** There is no plan to buy here, in any tier.
 
 ## Five-minute self-host
@@ -109,7 +110,7 @@ questions are running; with it unset, there is no such bound.
 | Spend per question | up to $0.10 of data at published prices plus model bills, paid by the instance's AnyAPI key | up to $0.10; the data is billed to your AnyAPI wallet at published prices, the models are paid by the instance |
 | Platforms | TikTok | TikTok |
 | Threads | public; the asker is never shown and can remove their thread | private: only the asker can open them, and they are not on the front page |
-| Reveal a creator's contact details | not available | the email from the creator's public bio, when there is one, at no charge |
+| Reveal a creator's contact details | not available | the email in the creator's public bio, their link in bio and their linked Instagram handle, whichever there are, at no charge |
 
 Reading needs no account: the front page and every public thread are open to anyone. Asking
 needs one. A question that ends having spent nothing does not count against the two.
