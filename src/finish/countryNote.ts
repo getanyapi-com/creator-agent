@@ -16,9 +16,13 @@ function tiktokSentence(unknown: number, listed: number): string {
 
 /** The sentence for the listed creators on Instagram with no known home country: a reel never says where it was posted, so nothing else decides it. */
 function instagramSentence(unknown: number, listed: number): string {
+  if (unknown === listed) {
+    return listed === 1
+      ? "The creator listed has no known home country on Instagram, where reels do not say where they were posted, so that creator's country could not be confirmed."
+      : `None of the ${listed} creators listed has a known home country on Instagram, where reels do not say where they were posted, so their country could not be confirmed.`;
+  }
   const one = unknown === 1;
-  const who = unknown === listed ? (listed === 1 ? "The creator listed has" : `None of the ${listed} creators listed has`) : `${unknown} of the ${listed} creators listed ${one ? "has" : "have"}`;
-  return `${who} no known home country on Instagram, where reels do not say where they were posted, so ${one ? "that creator's" : "their"} country could not be confirmed.`;
+  return `${unknown} of the ${listed} creators listed ${one ? "has" : "have"} no known home country on Instagram, where reels do not say where they were posted, so ${one ? "that creator's" : "their"} country could not be confirmed.`;
 }
 
 /**

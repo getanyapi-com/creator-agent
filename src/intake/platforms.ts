@@ -6,8 +6,8 @@ const TIKTOK = /\btik\s?tok(?:ers?)?\b/i;
 const INSTAGRAM = /\b(?:instagram(?:mers?)?|insta|ig)\b/i;
 const REELS = /\breels?\b/gi;
 const AFTER_TIKTOK = /tik\s?tok\s*$/i;
-/** A network the question rules out ("not TikTok", "no Instagram", "without TikTok reels"); it names no network to research. */
-const EXCLUDED = /\b(?:not|no|without)\s+(?:on\s+)?(?:tik\s?tok(?:ers?)?(?:\s+reels?)?|instagram(?:mers?)?|insta|ig|reels?)\b/gi;
+/** A network the question rules out ("not TikTok", "no Instagram Reels", "without TikTok reels"). */
+const EXCLUDED = /\b(?:not|no|without)\s+(?:on\s+)?(?:(tik\s?tok(?:ers?)?(?:\s+reels?)?)|((?:instagram(?:mers?)?|insta|ig)(?:\s+reels?)?|reels?))\b/gi;
 
 /** Whether the question names Instagram Reels by "reels" or "reel" not right after "TikTok". */
 function namesReels(question: string): boolean {
@@ -17,15 +17,23 @@ function namesReels(question: string): boolean {
 /**
  * The networks a question names in so many words: TikTok, Instagram (or Reels), both, or null when it names
  * neither ("short-form video creators"), so a run whose intake step failed still keeps to the one it names.
- * A network it rules out is not named: "on Instagram only, not TikTok" names Instagram.
+ * A network it rules out is subtracted: "on Instagram only, not TikTok" and "pottery creators, not TikTok"
+ * both select Instagram.
  */
 export function detectQuestionPlatforms(text: string): Platform[] | null {
-  const question = text.replace(EXCLUDED, " ");
+  const excluded = new Set<Platform>();
+  const question = text.replace(EXCLUDED, (_, tt: string | undefined, ig: string | undefined) => {
+    if (tt) excluded.add("tiktok");
+    if (ig) excluded.add("instagram");
+    return " ";
+  });
   const tiktok = TIKTOK.test(question);
   const instagram = INSTAGRAM.test(question) || namesReels(question);
   if (tiktok && instagram) return [...PLATFORMS];
   if (tiktok) return ["tiktok"];
-  return instagram ? ["instagram"] : null;
+  if (instagram) return ["instagram"];
+  const remaining = PLATFORMS.filter((p) => !excluded.has(p));
+  return excluded.size > 0 && remaining.length > 0 ? remaining : null;
 }
 
 /** A proposal of platforms from the intake reply: one network, or both; null when it is neither. */

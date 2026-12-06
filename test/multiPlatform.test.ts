@@ -38,6 +38,9 @@ describe("the platforms a question names (Kevin, 2026-12-06)", () => {
     ["Short-form video creators who bake", null],
     ["Find pottery creators on Instagram only, not TikTok.", ["instagram"]],
     ["Find pottery creators on TikTok, not Instagram.", ["tiktok"]],
+    ["Find pottery creators on TikTok, not Instagram Reels.", ["tiktok"]],
+    ["Find pottery creators, not TikTok.", ["instagram"]],
+    ["Find pottery creators, not Instagram Reels.", ["tiktok"]],
     ["Pottery creators without TikTok reels, on Instagram", ["instagram"]],
   ])("%j names %j", (question, platforms) => expect(detectQuestionPlatforms(question)).toEqual(platforms));
 
@@ -188,6 +191,21 @@ describe("the finish's country look-up on a free Instagram-only run with a count
     const { out } = await runWith(null);
     expect(out.answer.limitsNote).toContain("The creator listed has no known home country on Instagram, where reels do not say where they were posted, so that creator's country could not be confirmed.");
     expect(out.answer.limitsNote).not.toContain("decided on where the proof video was posted");
+  });
+
+  it("writes the plural Instagram country note without a double negative when all listed creators share none", async () => {
+    const api = fakeAnyApi({
+      "instagram.reels_search": () => ({ reels: [reel("R1111", "igone"), reel("R2222", "igtwo")] }),
+      "instagram.profile": (body) => ({ handle: body.handle, followers: 4000, bio: "pottery" }),
+      "instagram.account_about": (body) => ({ username: body.handle, country: null }),
+    });
+    const script = [
+      () => [toolCall("s", "search_videos", { query: "pottery" })],
+      () => [toolCall("f", "finish", { answer: "Two potters.", creators: [{ handle: "igone", proof_video_id: "reel:R1111", criteria: [] }, { handle: "igtwo", proof_video_id: "reel:R2222", criteria: [] }] })],
+    ];
+    const out = await runAgent("Find 2 US Instagram Reels pottery creators", { kind: "free" }, services(api.make, new ScriptedModel(script, 0.0002, undefined, undefined, proposeLimitsOn(["instagram"]))));
+    expect(out.answer.limitsNote).toContain("None of the 2 creators listed has a known home country on Instagram, where reels do not say where they were posted, so their country could not be confirmed.");
+    expect(out.answer.limitsNote).not.toContain("has no known");
   });
 });
 
