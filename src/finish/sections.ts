@@ -1,3 +1,6 @@
+import { creatorKey, parseCreatorKey } from "../platform.ts";
+import { parseCreatorRef } from "./evidenceRef.ts";
+
 /**
  * The answer in ordered sections (round 4, E1): the single best fit first, then groups of creators
  * that share a reason, and patterns whose members are videos. The model writes them in `finish`; the
@@ -22,6 +25,8 @@ export interface AnswerSection {
   /** One or two sentences, or null when the code added the section or its reason did not hold. */
   reason: string | null;
   handles: string[];
+  /** The same creators by `creatorKey`, so one handle on both networks is two creators; absent on runs saved before Instagram (TikTok's). */
+  keys?: string[];
   videoIds: string[];
 }
 
@@ -46,13 +51,34 @@ export function parseSections(raw: unknown): FinishSection[] {
   });
 }
 
-const handleOf = (id: string): string => id.replace(/^@/, "").toLowerCase();
-
-/** What the final answer holds that a section may name: its creators in order, and its videos. */
+/** What the final answer holds that a section may name: its creators in order (`creatorKey`), and its videos. */
 export interface SectionScope {
-  handles: string[];
+  creators: string[];
   videoIds: Set<string>;
 }
+
+/**
+ * The answer's creator a member names: `tt:@handle` or `ig:@handle` on that network, a bare `@handle` (or
+ * handle) when exactly one creator of the answer has it; null otherwise.
+ */
+export function memberKey(member: string, creators: string[]): string | null {
+  const network = /^(?:tt|ig):/i.test(member);
+  const named = parseCreatorRef(network ? member : `@${member.replace(/^@/, "")}`, "tiktok");
+  if (!named) return null;
+  const key = creatorKey(named.platform, named.handle);
+  if (network) return creators.includes(key) ? key : null;
+  const same = creators.filter((k) => parseCreatorKey(k).handle === named.handle);
+  return same.length === 1 ? (same[0] ?? null) : null;
+}
+
+const section = (kind: SectionKind, heading: string, reason: string | null, keys: string[]): AnswerSection => ({
+  kind,
+  heading,
+  reason,
+  handles: keys.map((k) => parseCreatorKey(k).handle),
+  keys,
+  videoIds: [],
+});
 
 /**
  * The sections of the final answer. A member that is not in the answer is dropped, and a creator
@@ -63,21 +89,20 @@ export interface SectionScope {
  * section left with no member is dropped.
  */
 export function settleSections(written: FinishSection[], scope: SectionScope): AnswerSection[] {
-  const inAnswer = new Set(scope.handles);
   const placed = new Set<string>();
   const out: AnswerSection[] = [];
   for (const s of written) {
     if (s.kind === "pattern") {
       const videoIds = [...new Set(s.members.filter((id) => scope.videoIds.has(id)))];
-      out.push({ kind: "pattern", heading: s.heading, reason: s.reason || null, handles: [], videoIds });
+      out.push({ kind: "pattern", heading: s.heading, reason: s.reason || null, handles: [], keys: [], videoIds });
       continue;
     }
-    const handles = [...new Set(s.members.map(handleOf))].filter((h) => inAnswer.has(h) && !placed.has(h));
-    handles.forEach((h) => placed.add(h));
-    out.push({ kind: s.kind, heading: s.heading || CODE_HEADINGS[s.kind], reason: s.reason || null, handles, videoIds: [] });
+    const keys = [...new Set(s.members.map((m) => memberKey(m, scope.creators)))].filter((k): k is string => k !== null && !placed.has(k));
+    keys.forEach((k) => placed.add(k));
+    out.push(section(s.kind, s.heading || CODE_HEADINGS[s.kind], s.reason || null, keys));
   }
-  const rest = scope.handles.filter((h) => !placed.has(h));
-  if (rest.length) out.push({ kind: "group", heading: CODE_HEADINGS.group, reason: null, handles: rest, videoIds: [] });
+  const rest = scope.creators.filter((k) => !placed.has(k));
+  if (rest.length) out.push(section("group", CODE_HEADINGS.group, null, rest));
   return oneBest(out.filter((s) => s.handles.length > 0 || s.videoIds.length > 0));
 }
 
@@ -87,16 +112,16 @@ function oneBest(sections: AnswerSection[]): AnswerSection[] {
   if (creatorSections.length === 0) return sections;
   const best = creatorSections.find((s) => s.kind === "best");
   const chosen = best ?? creatorSections[0];
-  const first = chosen?.handles[0];
+  const first = chosen?.keys?.[0];
   if (!chosen || first === undefined) return sections;
-  const out: AnswerSection[] = [{ kind: "best", heading: best ? chosen.heading : CODE_HEADINGS.best, reason: best ? chosen.reason : null, handles: [first], videoIds: [] }];
+  const out: AnswerSection[] = [section("best", best ? chosen.heading : CODE_HEADINGS.best, best ? chosen.reason : null, [first])];
   for (const s of sections) {
     if (s !== chosen) {
       out.push(s.kind === "best" ? { ...s, kind: "group" } : s);
       continue;
     }
-    const others = s.handles.slice(1);
-    if (others.length) out.push({ kind: "group", heading: best ? CODE_HEADINGS.group : s.heading, reason: best ? null : s.reason, handles: others, videoIds: [] });
+    const others = (s.keys ?? []).slice(1);
+    if (others.length) out.push(section("group", best ? CODE_HEADINGS.group : s.heading, best ? null : s.reason, others));
   }
   return out;
 }

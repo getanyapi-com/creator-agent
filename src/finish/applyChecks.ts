@@ -1,4 +1,5 @@
 import type { EvidenceStore } from "../evidence.ts";
+import type { Platform } from "../platform.ts";
 import { checkLabel, decideCheck, type Check } from "./checks.ts";
 import type { FinishCreator } from "./parse.ts";
 
@@ -10,6 +11,13 @@ export interface Excluded {
 }
 
 export const NONE_EXCLUDED: Excluded = { count: 0, byCheck: [] };
+
+/** A creator the question's checks removed, with the checks it contradicts. */
+export interface Removed {
+  handle: string;
+  platform: Platform;
+  failed: Check[];
+}
 
 /**
  * Applies every declared check to every creator. A creator who contradicts a check from the question
@@ -24,19 +32,19 @@ export function applyChecks(
   creators: FinishCreator[],
   checks: Check[],
   nowSec: number,
-): { creators: FinishCreator[]; excluded: Excluded; oneMiss: FinishCreator[]; removed: { handle: string; failed: Check[] }[] } {
+): { creators: FinishCreator[]; excluded: Excluded; oneMiss: FinishCreator[]; removed: Removed[] } {
   const kept: FinishCreator[] = [];
   const oneMiss: FinishCreator[] = [];
-  const removed: { handle: string; failed: Check[] }[] = [];
+  const removed: Removed[] = [];
   const counts = new Map<Check, number>();
   let count = 0;
   for (const c of creators) {
-    const decided = checks.map((check) => ({ check, ...decideCheck(store, c.handle, c.proof_video_id, check, nowSec) }));
+    const decided = checks.map((check) => ({ check, ...decideCheck(store, c.handle, c.platform, c.proof_video_id, check, nowSec) }));
     const failed = decided.filter((d) => d.check.from === "question" && d.state === "contradicted");
     if (failed.length) {
       count += 1;
       if (failed.length === 1) oneMiss.push(c);
-      removed.push({ handle: c.handle, failed: failed.map((d) => d.check) });
+      removed.push({ handle: c.handle, platform: c.platform, failed: failed.map((d) => d.check) });
       failed.forEach((d) => counts.set(d.check, (counts.get(d.check) ?? 0) + 1));
       continue;
     }

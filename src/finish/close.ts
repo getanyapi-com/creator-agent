@@ -1,7 +1,8 @@
 import type { DroppedClaim } from "../answer.ts";
 import type { EvidenceStore } from "../evidence.ts";
+import { creatorKey, type Platform } from "../platform.ts";
 import { basedIn, checkLabel, countryInText, decideCheck, postedFrom, type Check, type Decided } from "./checks.ts";
-import { resolveEvidence } from "./evidenceRef.ts";
+import { creatorRef, resolveEvidence } from "./evidenceRef.ts";
 import type { FinishCreator, FinishCriterion } from "./parse.ts";
 
 /**
@@ -14,6 +15,7 @@ import type { FinishCreator, FinishCriterion } from "./parse.ts";
 /** A creator the agent names as close. */
 export interface FinishClose {
   handle: string;
+  platform: Platform;
   proof_video_id: string;
   /** The text that shows the topic; the proof video's caption when the agent names none. */
   evidence_id: string | null;
@@ -111,7 +113,7 @@ export interface CloseFacts {
   store: EvidenceStore;
   checks: Check[];
   nowSec: number;
-  /** The answer's exact creators, who are never close. */
+  /** The answer's exact creators (`creatorKey`), who are never close. */
   exact: Set<string>;
 }
 
@@ -120,11 +122,12 @@ type Admitted = { ok: true; creator: CloseCreator; distance: number | null } | {
 function admit(f: CloseFacts, c: FinishClose): Admitted {
   const proof = f.store.getVideo(c.proof_video_id);
   if (!proof) return { ok: false, reason: `proof video ${c.proof_video_id || "(none)"} is not in the evidence` };
+  if ((proof.platform ?? "tiktok") !== c.platform) return { ok: false, reason: `proof video ${proof.id} is on another network` };
   if (proof.author !== c.handle) return { ok: false, reason: `proof video ${proof.id} is by @${proof.author}` };
   const evidenceId = c.evidence_id ?? c.proof_video_id;
-  const ref = resolveEvidence(f.store, evidenceId);
-  if (!ref || ref.author !== c.handle || !ref.text) return { ok: false, reason: `evidence ${evidenceId} is not text of this creator's` };
-  const decided = f.checks.map((check) => ({ check, d: decideCheck(f.store, c.handle, c.proof_video_id, check, f.nowSec) }));
+  const ref = resolveEvidence(f.store, evidenceId, c.platform);
+  if (!ref || ref.author !== c.handle || ref.platform !== c.platform || !ref.text) return { ok: false, reason: `evidence ${evidenceId} is not text of this creator's` };
+  const decided = f.checks.map((check) => ({ check, d: decideCheck(f.store, c.handle, c.platform, c.proof_video_id, check, f.nowSec) }));
   const asked = decided.filter((x) => x.check.from === "question");
   const unknown = asked.find((x) => x.d.state === "unknown");
   if (unknown) return { ok: false, reason: `"${checkLabel(unknown.check)}" could not be decided` };
@@ -136,10 +139,11 @@ function admit(f: CloseFacts, c: FinishClose): Admitted {
   ];
   // Named as close on where a video was posted, and the home country shows the creator meets every limit.
   const basedThere = asked.some((x) => x.d.basis === "home");
-  if (misses.length === 0 && basedThere) return { ok: "meets", creator: { handle: c.handle, proof_video_id: c.proof_video_id, criteria } };
+  if (misses.length === 0 && basedThere) return { ok: "meets", creator: { handle: c.handle, platform: c.platform, proof_video_id: c.proof_video_id, criteria } };
   if (misses.length !== 1 || !miss) return { ok: false, reason: `it misses ${misses.length} of the question's limits, not exactly one` };
   if (!withinCloseBound(miss.check, Number(miss.d.actual))) return { ok: false, reason: `too far outside the limit: ${missLabel(miss.check, miss.d)}, ${boundWords(miss.check)}` };
-  return { ok: true, creator: { handle: c.handle, proof_video_id: c.proof_video_id, evidence_id: evidenceId, criteria, missed: missLabel(miss.check, miss.d) }, distance: missDistance(miss.check, miss.d) };
+  const creator = { handle: c.handle, platform: c.platform, proof_video_id: c.proof_video_id, evidence_id: evidenceId, criteria, missed: missLabel(miss.check, miss.d) };
+  return { ok: true, creator, distance: missDistance(miss.check, miss.d) };
 }
 
 /**
@@ -157,12 +161,13 @@ export function admitClose(f: CloseFacts, nominated: FinishClose[]): { close: Cl
   const notes: DroppedClaim[] = [];
   const seen = new Set<string>();
   for (const c of nominated) {
-    if (f.exact.has(c.handle) || seen.has(c.handle)) continue;
-    seen.add(c.handle);
+    const key = creatorKey(c.platform, c.handle);
+    if (f.exact.has(key) || seen.has(key)) continue;
+    seen.add(key);
     const done = admit(f, c);
     if (done.ok === "meets") meets.push(done.creator);
     else if (done.ok) close.push(done);
-    else notes.push({ claim: `close @${c.handle}`, reason: `not shown as close: ${done.reason}` });
+    else notes.push({ claim: `close ${creatorRef(c.platform, c.handle)}`, reason: `not shown as close: ${done.reason}` });
   }
   close.sort((a, b) => nearer(a.distance, b.distance));
   return { close: close.map((c) => c.creator), meets, notes };

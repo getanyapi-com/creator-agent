@@ -11,7 +11,7 @@ const TWO_US = "Find 2 US pottery creators";
 const RULE = "based in the United States, or where that is unknown, proof video posted from there";
 
 /** The intake reply for TWO_US: the country limit and the number asked for, each with its exact words. */
-const twoUs = () => JSON.stringify({ checks: [{ kind: "proof_region", value: "US", quote: "US" }], wanted: { value: 2, quote: "2 US pottery creators" } });
+const twoUs = () => JSON.stringify({ checks: [{ kind: "proof_region", value: "US", quote: "US" }], wanted: { value: 2, quote: "2 US pottery creators" }, platforms: ["tiktok"] });
 
 type Row = Record<string, unknown>;
 
@@ -26,7 +26,7 @@ function tiktok(countries: Record<string, string>, rows: Row[], later: Row[] = r
   });
 }
 
-const search = (q = "ceramic mugs") => () => [toolCall(`s-${q}`, "search_videos", { query: q })];
+const search = (q = "ceramic mugs") => () => [toolCall(`s-${q}`, "search_videos", { platform: "tiktok", query: q })];
 const finish = (id: string, listed: [string, string][], extra: Row = {}) => () => [
   toolCall(id, "finish", { answer: "Potters who glaze mugs.", creators: listed.map(([handle, video]) => ({ handle, proof_video_id: video, criteria: [] })), ...extra }),
 ];

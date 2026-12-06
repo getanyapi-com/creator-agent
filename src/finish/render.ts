@@ -1,7 +1,8 @@
-import type { Answer, AnswerClose, AnswerCreator, AnswerVideo, DroppedClaim, Tier } from "../answer.ts";
+import type { Answer, AnswerClose, AnswerCreator, AnswerVideo, DroppedClaim, NotFoundCreator, Tier } from "../answer.ts";
 import type { ContactStore } from "../contactStore.ts";
 import type { EvidenceStore, VideoRow } from "../evidence.ts";
 import { breakoutRatio, creatorFigures, daysAgo } from "../metrics.ts";
+import { creatorKey, profileUrl } from "../platform.ts";
 import { countrySentences } from "./countryNote.ts";
 import { criteriaLine } from "./criteriaLine.ts";
 import type { FinishArgs, FinishCreator } from "./parse.ts";
@@ -15,7 +16,7 @@ export interface RenderInput {
   contacts: ContactStore;
   nowSec: number;
   budgetNote: string | null;
-  notFound: string[];
+  notFound: NotFoundCreator[];
   finishedBy: Answer["finishedBy"];
   dropped: DroppedClaim[];
   /** Whether a search in this run left out a row for its region, so a creator based in the asked country may be missing. */
@@ -25,6 +26,7 @@ export interface RenderInput {
 export function answerVideo(v: VideoRow, nowSec: number, note: string | null): AnswerVideo {
   return {
     id: v.id,
+    platform: v.platform ?? "tiktok",
     url: v.url,
     creator: v.author,
     views: v.views,
@@ -39,14 +41,15 @@ export function answerVideo(v: VideoRow, nowSec: number, note: string | null): A
 }
 
 function answerCreator(input: RenderInput, c: FinishCreator, proof: VideoRow): AnswerCreator {
-  const creator = input.store.getCreator(c.handle);
+  const creator = input.store.getCreator(c.handle, c.platform);
   const f = creator ? creatorFigures(input.store, creator) : null;
   return {
     handle: c.handle,
-    profileUrl: `https://www.tiktok.com/@${c.handle}`,
+    platform: c.platform,
+    profileUrl: profileUrl(c.platform, c.handle),
     ...(creator?.avatarUrl ? { avatarUrl: creator.avatarUrl } : {}),
     followers: f?.followers ?? null,
-    homeCountry: input.store.getCountry(c.handle)?.country ?? null,
+    homeCountry: input.store.getCountry(c.handle, c.platform)?.country ?? null,
     usualViews: f?.usualViews ?? null,
     postsSampled: f?.postsSampled ?? 0,
     bestRecentVideoId: f?.best?.id ?? null,
@@ -54,7 +57,7 @@ function answerCreator(input: RenderInput, c: FinishCreator, proof: VideoRow): A
     proofVsUsualRatio: breakoutRatio(proof.views, f?.usualViews ?? null),
     postsPerWeek: f?.postsPerWeek ?? null,
     paidLabelShare: f?.paidShare ?? null,
-    hasPublicEmail: input.contacts.hasEmail(c.handle),
+    hasPublicEmail: input.contacts.hasEmail(c.handle, c.platform),
     proofVideo: answerVideo(proof, input.nowSec, null),
     criteria: c.criteria.map((k) => ({ criterion: k.criterion, state: k.state, evidenceId: k.evidence_id, check: k.check })),
   };
@@ -91,10 +94,11 @@ export function renderAnswer(input: RenderInput): Answer {
     close,
     videos,
     patterns,
-    sections: settleSections(args.sections, { handles: creators.map((c) => c.handle), videoIds: shownVideoIds }),
+    sections: settleSections(args.sections, { creators: args.creators.filter((c) => store.getVideo(c.proof_video_id)).map((c) => creatorKey(c.platform, c.handle)), videoIds: shownVideoIds }),
     assumptions: args.assumptions,
     limitsNote: [args.limits_note, ...country].filter((t) => t.trim()).join(" "),
-    notFound: input.notFound,
+    notFound: [...new Set(input.notFound.map((c) => c.handle))],
+    notFoundByPlatform: input.notFound,
     budgetNote: input.budgetNote,
     finishedBy: input.finishedBy,
     droppedClaims: input.dropped,

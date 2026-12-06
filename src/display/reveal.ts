@@ -1,5 +1,5 @@
-import { isEmail, onProfile, type StoredContact } from "../contactStore.ts";
-import { normalizeHandle } from "../platform.ts";
+import { contactKey, isEmail, onProfile, type StoredContact } from "../contactStore.ts";
+import { normalizeHandle, type Platform } from "../platform.ts";
 import { LINK_IN_BIO_HOSTS } from "../linkHosts.ts";
 import type { RunOutput } from "../trace.ts";
 import { instagramFromLink, instagramFromMention, webUrl } from "./instagram.ts";
@@ -20,7 +20,7 @@ export function readableEmail(found: string): string {
 
 const onHost = (host: string, h: string): boolean => host === h || host.endsWith(`.${h}`);
 
-/** The profile link as an http(s) address, unless it is only the Instagram profile already revealed. */
+/** The profile link as an http(s) address, unless it is only the Instagram profile `instagram` (already revealed, or the creator's own). */
 function profileLink(c: StoredContact, instagram: string | null): string | null {
   if (c.kind !== "link" || !/^https?:\/\//i.test(c.value.trim())) return null;
   const url = webUrl(c.value);
@@ -49,15 +49,21 @@ const first = <T>(list: StoredContact[], read: (c: StoredContact) => T | null): 
 
 /**
  * One creator's contact details for a Reveal, from the private record, read only from the creator's
- * public bio and profile link: the first email, the first linked Instagram handle, and the link in
+ * public bio and profile link on `platform`: the first email, the first linked Instagram handle, and the link in
  * bio (the profile link first, else a web address written in the bio). Contacts found in captions,
  * transcripts or videos are never offered. The only path by which a contact detail leaves the server.
+ * An Instagram creator's own Instagram profile is neither their linked handle nor their link in bio. A TikTok
+ * creator's contacts are under the bare handle, as in every run saved before Instagram; an Instagram creator's
+ * never are.
  */
-export function revealContact(run: RunOutput, handle: string): RevealedContact {
+export function revealContact(run: RunOutput, handle: string, platform: Platform = "tiktok"): RevealedContact {
   const h = normalizeHandle(handle);
-  const own = (run.contacts[h] ?? []).filter(onProfile);
+  const own = (run.contacts[contactKey(h, platform)] ?? []).filter(onProfile);
   const email = first(own, (c) => (isEmail(c) ? readableEmail(c.value) : null));
-  const instagram = first(own, (c) => (c.kind === "link" ? instagramFromLink(c.value) : null)) ?? first(own, (c) => (c.source === "bio" && c.kind === "messenger" ? instagramFromMention(c.value) : null));
-  const linkInBio = first(own, (c) => (c.source === "profile_link" ? profileLink(c, instagram) : null)) ?? first(own, (c) => (c.source === "bio" ? bioLink(c, instagram) : null));
+  const linked = (): string | null =>
+    first(own, (c) => (c.kind === "link" ? instagramFromLink(c.value) : null)) ?? first(own, (c) => (c.source === "bio" && c.kind === "messenger" ? instagramFromMention(c.value) : null));
+  const instagram = platform === "instagram" ? null : linked();
+  const notLink = platform === "instagram" ? h : instagram;
+  const linkInBio = first(own, (c) => (c.source === "profile_link" ? profileLink(c, notLink) : null)) ?? first(own, (c) => (c.source === "bio" ? bioLink(c, notLink) : null));
   return { handle: h, email, linkInBio, instagram };
 }

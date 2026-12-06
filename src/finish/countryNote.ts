@@ -13,7 +13,7 @@ export function countrySentences(args: FinishArgs, store: EvidenceStore, regionL
   const check = args.checks.find((c) => c.kind === "proof_region");
   if (!check) return [];
   const listed = args.creators.length;
-  const unknown = args.creators.filter((c) => !store.getCountry(c.handle)).length;
+  const unknown = args.creators.filter((c) => !store.getCountry(c.handle, c.platform)).length;
   const out: string[] = [];
   if (unknown > 0 && unknown === listed) {
     out.push(

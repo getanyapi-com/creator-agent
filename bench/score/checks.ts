@@ -59,12 +59,16 @@ function figuresEqualEvidence(o: RunOutput, store: MemoryEvidenceStore, args: Fi
     contacts: new MemoryContactStore(),
     nowSec: o.nowSec,
     budgetNote: a.budgetNote,
-    notFound: a.notFound,
+    notFound: a.notFoundByPlatform ?? a.notFound.map((handle) => ({ handle, platform: "tiktok" as const })),
     finishedBy: a.finishedBy,
     dropped: a.droppedClaims,
     regionLeftOut: searchLeftOutByRegion(o.trace),
   });
-  const figures = (x: Answer) => ({ creators: x.creators.map((c) => ({ ...c, hasPublicEmail: false })), videos: x.videos });
+  // Runs saved before Instagram name no platform; every figure is still compared.
+  const figures = (x: Answer) => ({
+    creators: x.creators.map((c) => ({ ...c, platform: undefined, proofVideo: { ...c.proofVideo, platform: undefined }, hasPublicEmail: false })),
+    videos: x.videos.map((v) => ({ ...v, platform: undefined })),
+  });
   return JSON.stringify(figures(again)) === JSON.stringify(figures(a));
 }
 

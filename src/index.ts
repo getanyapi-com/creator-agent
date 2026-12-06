@@ -5,6 +5,8 @@ export { SurplusChat } from "./llm.ts";
 export { readPublishedPrices } from "./prices.ts";
 export { AGENT_MODELS, CONTACT_SCAN_MODEL, VERIFIER_MODEL, VIDEO_MODELS } from "./models.ts";
 export { FREE_BUDGET_USD, type ProgressListener, type Services } from "./session.ts";
+export { FREE_IG_BUDGET_USD } from "./limits.ts";
+export { creatorKey, instagramShortcode, type Platform } from "./platform.ts";
 export { toDisplay } from "./display/build.ts";
 export { revealContact } from "./display/reveal.ts";
 export type {
@@ -24,5 +26,5 @@ export type {
   SentenceLabel,
   StepKind,
 } from "./display/types.ts";
-export type { Answer, Tier } from "./answer.ts";
+export type { Answer, NotFoundCreator, Tier } from "./answer.ts";
 export type { RunOutput } from "./trace.ts";

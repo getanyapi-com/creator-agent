@@ -83,7 +83,8 @@ describe("every creator an answer with a country limit names gets one home count
     const held = probe.ctx.budget.limitUsd - probe.ctx.budget.spendableUsd;
     const profileUsd = tablePrices()["tiktok.profile"] ?? 0;
     const session = openSession("q", { kind: "wallet", budgetUsd: held + handles.length * profileUsd + profileUsd / 2 }, services(api.make, new ScriptedModel([])));
-    const done = await lookUp(session.ctx, { profiles: handles, countries: handles }, 0);
+    const creators = handles.map((handle) => ({ handle, platform: "tiktok" as const }));
+    const done = await lookUp(session.ctx, { profiles: creators, countries: creators }, 0);
     expect(Object.values(done.result.profiles as Record<string, string>)).toEqual(handles.map(() => "fetched"));
     expect(Object.values(done.result.countries as Record<string, string>)).toEqual(handles.map(() => "refused"));
   });

@@ -14,7 +14,9 @@ const users = (body: Record<string, unknown>) => ({
 
 function session() {
   const api = fakeAnyApi({ "tiktok.search_users": users, "tiktok.profile": (body) => ({ handle: body.handle, followers: 12_000, bio: "potter" }), "tiktok.profile_videos": () => ({ videos: [] }) });
-  return { api, s: openSession("q", { kind: "free" }, services(api.make, new ScriptedModel([]))) };
+  const s = openSession("q", { kind: "free" }, services(api.make, new ScriptedModel([])));
+  s.ctx.allowedPlatforms = new Set(["tiktok"]);
+  return { api, s };
 }
 
 const run = (s: ReturnType<typeof session>["s"], name: string, args: Record<string, unknown>) => runResearchTool(s.ctx, name, JSON.stringify(args));

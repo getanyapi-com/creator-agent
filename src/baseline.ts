@@ -33,6 +33,8 @@ interface Plan {
 /** The plain baseline: one model call plans searches, a fixed pipeline runs them, one model call answers. */
 export async function runBaseline(question: string, tier: Tier, services: Services): Promise<RunOutput> {
   const session = openSession(question, tier, services);
+  // The baseline's fixed pipeline searches and inspects TikTok only.
+  session.ctx.allowedPlatforms = new Set(["tiktok"]);
   const { budget, store } = session.ctx;
   const planned = await call(session, 1, request(session, `${PLAN_PROMPT}\n\n${userPrompt(session.question, tier, budget.limitUsd, session.intake)}`, false));
   if (!planned) return closeSession(session, forcedFinish(store, "the planning call did not answer", session.ctx.nowSec, null, inspectedCreators(store)), "forced", []);
@@ -67,7 +69,7 @@ export async function runBaseline(question: string, tier: Tier, services: Servic
 
 function request(session: Session, content: string, finish: boolean): ChatRequest {
   const messages: ChatRequest["messages"] = finish
-    ? [{ role: "system", content: systemPrompt(session.ctx.nowSec) }, { role: "user", content }]
+    ? [{ role: "system", content: systemPrompt(session.ctx.nowSec, session.ctx.allowedPlatforms) }, { role: "user", content }]
     : [{ role: "user", content }];
   return {
     models: session.services.agentModels,

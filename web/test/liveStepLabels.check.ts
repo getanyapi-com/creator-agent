@@ -16,8 +16,8 @@ const shown = (s: DisplayStep): string => liveProgress([{ step: s, spentUsd: 0, 
 // and every answer step as "Wrote the answer", sent back or not.
 test("each step the core builds gets a live label that is true of it, with no search words", () => {
   const cases: [DisplayStep, string][] = [
-    [intakeStep({ status: "read", checks: [], wanted: null, rejected: [], call }), "Read the limits the question states"],
-    [intakeStep({ status: "failed", checks: [], wanted: null, rejected: [], call: { ...call, ok: false } }), "Could not read the question's limits"],
+    [intakeStep({ status: "read", checks: [], wanted: null, rejected: [], call, platforms: ["tiktok"] }), "Read the limits the question states"],
+    [intakeStep({ status: "failed", checks: [], wanted: null, rejected: [], call: { ...call, ok: false }, platforms: ["tiktok"] }), "Could not read the question's limits"],
     [turnStep({ turn: 1, model: "m", startedMs: 0, ms: 1, costUsd: 0, finishReason: null, attempts: [], content: "", toolCalls: [], note: null }), "Planned the next steps"],
     [turnStep({ turn: 1, model: null, startedMs: 0, ms: 1, costUsd: 0, finishReason: null, attempts: [], content: "", toolCalls: [], note: null }), "The model did not answer"],
     [toolStep(tool("search_videos", { query: "pottery wheel" }, { new_videos: 3 }), keep, author), "Searched TikTok"],

@@ -14,10 +14,10 @@ export function cleanUserText(text: string, handles?: ReadonlySet<string>, optio
 }
 
 /**
- * A TikTok handle in a `handle` field is an identifier the tools validate, not free text; one with a
+ * A TikTok or Instagram handle in a `handle` field is an identifier the tools validate, not free text; one with a
  * dot ("studyfetch.kendall") would otherwise read as a domain and be removed.
  */
-const HANDLE_FIELD = /^@?[A-Za-z0-9._]{2,24}$/;
+const HANDLE_FIELD = /^@?[A-Za-z0-9._]{1,30}$/;
 
 /** Cleans every string inside a JSON value (tool-call arguments, a finish), keeping its shape. */
 export function cleanDeep(value: unknown): Cleaned<unknown> {

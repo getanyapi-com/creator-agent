@@ -41,7 +41,7 @@ describe("an answer the closing check cut is never left broken (round 5)", () =>
 
   it("says close creators are below when no sentence and no exact creator is left (a6, 2026-12-05)", () => {
     const before = args({ answer: "Small creators review whisks." });
-    const close = [{ handle: "karen", proof_video_id: "2", criteria: [], evidence_id: "2", missed: "61,872 followers, asked for at most 20,000 followers" }];
+    const close = [{ handle: "karen", platform: "tiktok" as const, proof_video_id: "2", criteria: [], evidence_id: "2", missed: "61,872 followers, asked for at most 20,000 followers" }];
     const out = withCodeSentences({ ...before, close }, { ...after(before, ""), close }, store(), "Find creators under 20,000 followers");
     expect(out.answer).toBe("No creator met every limit the question set; 1 creator close to them is below.");
     expect(out.labels[out.answer]).toBe("fact");

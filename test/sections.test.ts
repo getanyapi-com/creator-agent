@@ -5,15 +5,15 @@ import { settleSections, type FinishSection } from "../src/finish/sections.ts";
 import type { ChatRequest } from "../src/llm.ts";
 import { fakeAnyApi, postRow, ScriptedModel, searchRow, services, toolCall } from "./fakes.ts";
 
-const scope = { handles: ["amber", "ben", "cara"], videoIds: new Set(["1", "2", "3"]) };
+const scope = { creators: ["tiktok:amber", "tiktok:ben", "tiktok:cara"], videoIds: new Set(["1", "2", "3"]) };
 const s = (kind: FinishSection["kind"], members: string[], reason = "Why."): FinishSection => ({ kind, heading: `${kind} heading`, reason, members });
 
 describe("settling sections against the final answer (round 4, E1)", () => {
   it("keeps the model's order and reasons when they hold", () => {
     expect(settleSections([s("best", ["@amber"]), s("group", ["@ben", "@cara"]), s("pattern", ["1", "2"])], scope)).toEqual([
-      { kind: "best", heading: "best heading", reason: "Why.", handles: ["amber"], videoIds: [] },
-      { kind: "group", heading: "group heading", reason: "Why.", handles: ["ben", "cara"], videoIds: [] },
-      { kind: "pattern", heading: "pattern heading", reason: "Why.", handles: [], videoIds: ["1", "2"] },
+      { kind: "best", heading: "best heading", reason: "Why.", handles: ["amber"], keys: ["tiktok:amber"], videoIds: [] },
+      { kind: "group", heading: "group heading", reason: "Why.", handles: ["ben", "cara"], keys: ["tiktok:ben", "tiktok:cara"], videoIds: [] },
+      { kind: "pattern", heading: "pattern heading", reason: "Why.", handles: [], keys: [], videoIds: ["1", "2"] },
     ]);
   });
 
@@ -32,7 +32,7 @@ describe("settling sections against the final answer (round 4, E1)", () => {
     expect(two.map((x) => [x.kind, x.handles])).toEqual([["best", ["amber"]], ["group", ["ben"]], ["group", ["cara"]]]);
     const none = settleSections([s("group", ["@ben", "@amber"], "Both glaze.")], scope);
     expect(none.map((x) => [x.kind, x.handles, x.reason])).toEqual([["best", ["ben"], null], ["group", ["amber"], "Both glaze."], ["group", ["cara"], null]]);
-    expect(settleSections([], { handles: [], videoIds: new Set() })).toEqual([]);
+    expect(settleSections([], { creators: [], videoIds: new Set() })).toEqual([]);
   });
 });
 

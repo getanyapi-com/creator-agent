@@ -22,8 +22,11 @@ function tiktok() {
   });
 }
 
+/** A TikTok question's session: no intake runs here, so the network is set as the intake would. */
 function session(api: ReturnType<typeof tiktok>) {
-  return openSession("q", { kind: "free" }, services(api.make, new ScriptedModel([])));
+  const s = openSession("q", { kind: "free" }, services(api.make, new ScriptedModel([])));
+  s.ctx.allowedPlatforms = new Set(["tiktok"]);
+  return s;
 }
 
 const run = (s: ReturnType<typeof session>, name: string, args: Record<string, unknown>) => runResearchTool(s.ctx, name, JSON.stringify(args));

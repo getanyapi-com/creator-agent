@@ -178,7 +178,7 @@ describe("the question's checks are fixed for the run (round 4, F1)", () => {
 describe("the prompt says nothing about limits when the question states none (q12, round 4)", () => {
   it("adds no line for a question with no limit, and the limits when there are some", async () => {
     const { userPrompt } = await import("../src/prompt.ts");
-    expect(userPrompt("Find creators for my app.", { kind: "free" }, 0.1, { status: "read", checks: [], wanted: null, rejected: [], call: null })).not.toMatch(/limit|assumption/i);
-    expect(userPrompt("q", { kind: "free" }, 0.1, { status: "read", checks: [{ kind: "followers_at_most", value: 10000, from: "question" }], wanted: 10, rejected: [], call: null })).toMatch(/at most 10,000 followers\. It asks for this many creators: 10\.$/);
+    expect(userPrompt("Find creators for my app.", { kind: "free" }, 0.1, { status: "read", checks: [], wanted: null, rejected: [], call: null, platforms: ["tiktok"] })).not.toMatch(/limit|assumption/i);
+    expect(userPrompt("q", { kind: "free" }, 0.1, { status: "read", checks: [{ kind: "followers_at_most", value: 10000, from: "question" }], wanted: 10, rejected: [], call: null, platforms: ["tiktok"] })).toMatch(/at most 10,000 followers\. It asks for this many creators: 10\.$/);
   });
 });

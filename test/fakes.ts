@@ -1,4 +1,4 @@
-import { AnyApiClient, type FetchFn } from "../src/anyapi.ts";
+import { AnyApiClient, type ClientOptions, type FetchFn } from "../src/anyapi.ts";
 import type { Budget } from "../src/budget.ts";
 import type { CreatorRow } from "../src/evidence.ts";
 import type { ChatModel, ChatRequest, Completion, ToolCall } from "../src/llm.ts";
@@ -30,7 +30,7 @@ export function fakeAnyApi(data: Record<string, Reply>, costUsd?: number, prices
     const envelope = { costUsd: costUsd ?? price, source: { id: (body.source as string[])[0] }, output: { data: make ? make(body) : null } };
     return new Response(JSON.stringify(envelope), { status: 200 });
   };
-  return { requests, make: (budget: Budget) => new AnyApiClient("test-key", budget, prices, fetchFn) };
+  return { requests, make: (budget: Budget, options?: ClientOptions) => new AnyApiClient("test-key", budget, prices, fetchFn, options) };
 }
 
 export function toolCall(id: string, name: string, args: Record<string, unknown>): ToolCall {
@@ -66,15 +66,22 @@ const LIMIT_FORMS: { re: RegExp; kind: string; value: (m: RegExpExecArray) => nu
   { re: /\bUS\b/, kind: "proof_region", value: () => "US" },
 ];
 
-/** The intake reply a careful model gives: each limit the question states, with its exact words. */
-export const PROPOSE_LIMITS: ModelReply = (req) => {
-  const question = intakeQuestion(req) ?? "";
-  const checks = LIMIT_FORMS.flatMap((f) => {
-    const m = f.re.exec(question);
-    return m ? [{ kind: f.kind, value: f.value(m), quote: m[0] }] : [];
-  });
-  return JSON.stringify({ checks, wanted: null });
-};
+/**
+ * The intake reply a careful model gives: each limit the question states, with its exact words. The tests written
+ * before Instagram research TikTok, so it reads their questions as TikTok's; `proposeLimitsOn` reads them as asked.
+ */
+export function proposeLimitsOn(platforms: string[] | null): ModelReply {
+  return (req) => {
+    const question = intakeQuestion(req) ?? "";
+    const checks = LIMIT_FORMS.flatMap((f) => {
+      const m = f.re.exec(question);
+      return m ? [{ kind: f.kind, value: f.value(m), quote: m[0] }] : [];
+    });
+    return JSON.stringify({ checks, wanted: null, ...(platforms ? { platforms } : {}) });
+  };
+}
+
+export const PROPOSE_LIMITS: ModelReply = proposeLimitsOn(["tiktok"]);
 
 /**
  * A model that plays a script: each agent call returns the next step's tool calls (or a whole
@@ -131,7 +138,7 @@ export function verifierSaying(answer: string, sentenceKind = "shown"): ModelRep
 }
 
 
-export function services(anyapi: (b: Budget) => AnyApiClient, llm: ChatModel): Services {
+export function services(anyapi: (b: Budget, options?: ClientOptions) => AnyApiClient, llm: ChatModel): Services {
   const tiny = { promptUsd: 1e-8, completionUsd: 1e-8 };
   return {
     anyapi,

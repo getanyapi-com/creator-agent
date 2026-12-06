@@ -1,8 +1,10 @@
 import type { DroppedClaim } from "../answer.ts";
 import type { SentenceLabel } from "../display/types.ts";
 import { MODEL_MAX_TOKENS, MODEL_TIMEOUT_MS } from "../limits.ts";
+import { creatorKey, PLATFORMS, type Platform } from "../platform.ts";
 import type { ChatRequest } from "../llm.ts";
 import { askReadable } from "./askReadable.ts";
+import { isVideoId } from "./evidenceRef.ts";
 import type { FinishArgs } from "./parse.ts";
 import { checksDigest, creatorDigest, videoDigest, videoIdsIn, type SubjectContext } from "./subjects.ts";
 import { splitSentences } from "./textClaims.ts";
@@ -43,7 +45,10 @@ interface Verdict {
   names: string[];
 }
 
-const handlesIn = (text: string): string[] => [...text.matchAll(/@([A-Za-z0-9._]{2,24})/g)].map((m) => (m[1] ?? "").toLowerCase().replace(/\.+$/, ""));
+const handlesIn = (text: string): string[] => [...text.matchAll(/@([A-Za-z0-9._]{1,30})/g)].map((m) => (m[1] ?? "").toLowerCase().replace(/\.+$/, ""));
+
+/** A section member as a sentence is about it: a video id as written, a creator as `@handle`, or `tt:@handle` / `ig:@handle`. */
+const aboutMember = (m: string): string => (isVideoId(m) ? m : /^(?:tt|ig):@/i.test(m) ? m.toLowerCase() : `@${m.replace(/^@/, "").toLowerCase()}`);
 
 /**
  * Every sentence of the answer, the video notes, the assumptions and the limits note (round 4, F4),
@@ -63,7 +68,7 @@ function sentencesOf(args: FinishArgs): Sentence[] {
   add("l", args.limits_note, []);
   // A section's reason, sentence by sentence, with the members it is about (round 4, E1); its heading
   // is a label and follows the text rules only.
-  args.sections.forEach((s, i) => add(`r${i}`, s.reason, s.members.map((m) => (/^\d+$/.test(m) ? m : `@${m.replace(/^@/, "").toLowerCase()}`))));
+  args.sections.forEach((s, i) => add(`r${i}`, s.reason, s.members.map(aboutMember)));
   return out;
 }
 
@@ -73,15 +78,18 @@ function sentencesOf(args: FinishArgs): Sentence[] {
  * not one of theirs (round 5).
  */
 function digestOf(ctx: SubjectContext, args: FinishArgs, sentences: Sentence[], question: string): Record<string, unknown> {
-  const listed = args.creators.map((c) => c.handle);
-  const named = [...sentences.flatMap((s) => handlesIn(s.text)), ...handlesIn(question)].filter((h) => ctx.store.getCreator(h) || ctx.store.videosBy(h).length > 0);
-  const handles = [...new Set([...listed, ...named])];
-  const shown = new Set(handles.flatMap((h) => ctx.store.videosBy(h).map((v) => v.id)));
+  const listed = args.creators.map((c) => ({ handle: c.handle, platform: c.platform }));
+  // A handle a sentence names by @handle alone is given on every network the evidence holds it on.
+  const named = [...sentences.flatMap((s) => handlesIn(s.text)), ...handlesIn(question)].flatMap((h) =>
+    PLATFORMS.filter((p) => ctx.store.getCreator(h, p) || ctx.store.videosBy(h, p).length > 0).map((p): { handle: string; platform: Platform } => ({ handle: h, platform: p })),
+  );
+  const creators = [...new Map([...listed, ...named].map((c) => [creatorKey(c.platform, c.handle), c])).values()];
+  const shown = new Set(creators.flatMap((c) => ctx.store.videosBy(c.handle, c.platform).map((v) => v.id)));
   const videos = [...ctx.detailed].filter((id) => !shown.has(id)).flatMap((id) => {
     const v = ctx.store.getVideo(id);
     return v ? [videoDigest(ctx, v)] : [];
   });
-  return { checks_applied_by_code: checksDigest(args), creators: handles.map((h) => creatorDigest(ctx, h)), videos };
+  return { checks_applied_by_code: checksDigest(args), creators: creators.map((c) => creatorDigest(ctx, c.handle, c.platform)), videos };
 }
 
 /** The narrative check's request, or null when there is no sentence; exported to size the closing hold. */

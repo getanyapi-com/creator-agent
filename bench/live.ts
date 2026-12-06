@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { AnyApiClient } from "../src/anyapi.ts";
+import { AnyApiClient, type ClientOptions } from "../src/anyapi.ts";
 import type { Budget } from "../src/budget.ts";
 import { SurplusChat } from "../src/llm.ts";
 import { AGENT_MODELS, CONTACT_SCAN_MODEL, VERIFIER_MODEL, VIDEO_MODELS } from "../src/models.ts";
@@ -30,7 +30,7 @@ export async function liveServices(): Promise<Services> {
   const llm = liveChat();
   const models = [...AGENT_MODELS, VIDEO_MODELS.primary, VIDEO_MODELS.fallback, VERIFIER_MODEL, CONTACT_SCAN_MODEL];
   return {
-    anyapi: (budget: Budget) => new AnyApiClient(anyapiKey, budget, prices),
+    anyapi: (budget: Budget, options?: ClientOptions) => new AnyApiClient(anyapiKey, budget, prices, undefined, options),
     llm,
     agentModels: AGENT_MODELS,
     videoModels: VIDEO_MODELS,

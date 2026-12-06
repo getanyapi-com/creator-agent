@@ -1,11 +1,15 @@
-import type { CreatorRow } from "../evidence.ts";
+import type { RunResult } from "../anyapi.ts";
+import type { CreatorRow, VideoRow } from "../evidence.ts";
 import { listRows, toCreatorRow, toVideoRow } from "../ingest.ts";
+import { instagramListRows, toInstagramCreatorRow, toInstagramReelRow } from "../ingestInstagram.ts";
 import { creatorFigures, daysAgo } from "../metrics.ts";
 import { checkLabel } from "../finish/checks.ts";
 import { withinCloseBound } from "../finish/close.ts";
+import { creatorRef } from "../finish/evidenceRef.ts";
+import { creatorKey, type Platform } from "../platform.ts";
 import { cleanText, wrapData } from "../untrusted.ts";
-import { handleArg, type Args } from "./args.ts";
-import { budgetError, type ToolContext, type ToolResult } from "./context.ts";
+import { handleArg, platformArg, type Args } from "./args.ts";
+import { callError, type ToolContext, type ToolResult } from "./context.ts";
 import { followerMisses, hasFollowerCheck, toolChecks } from "./toolChecks.ts";
 
 /** Bio length shown to the model, as in the loop proof (`loop.py`, 140). */
@@ -18,20 +22,38 @@ export const CLOSE_HINT =
 
 type Profile = { ok: true; creator: CreatorRow } | { ok: false; result: ToolResult };
 
-/** The creator's profile: the one already read this run (by an earlier inspection or a finish's lookup), or `tiktok.profile`, its attempt remembered. */
-export async function readProfile(ctx: ToolContext, handle: string): Promise<Profile> {
-  const known = ctx.store.getCreator(handle);
+/**
+ * The creator's profile on its network: the one already read this run (by an earlier inspection or a finish's
+ * lookup), or `tiktok.profile` / `instagram.profile`, its attempt remembered under the creator's key.
+ */
+export async function readProfile(ctx: ToolContext, handle: string, platform: Platform): Promise<Profile> {
+  const known = ctx.store.getCreator(handle, platform);
   if (known) return { ok: true, creator: known };
-  const profile = await ctx.anyapi.run("tiktok.profile", { handle });
+  const key = creatorKey(platform, handle);
+  const profile = await ctx.anyapi.run(platform === "tiktok" ? "tiktok.profile" : "instagram.profile", { handle });
   if (!profile.ok) {
-    ctx.profileAttempts.set(handle, profile.refused ? "refused" : "failed");
-    return { ok: false, result: profile.refused ? budgetError(profile.error) : { handle, error: profile.error } };
+    ctx.profileAttempts.set(key, profile.refused ? "refused" : "failed");
+    return { ok: false, result: callError(ctx, profile, { handle, platform }) };
   }
-  const creator = profile.data ? toCreatorRow(profile.data, handle, ctx.contacts, []) : null;
-  ctx.profileAttempts.set(handle, creator ? "fetched" : "not_found");
-  if (!creator) return { ok: false, result: { handle, error: "creator not found" } };
+  const read = platform === "tiktok" ? toCreatorRow : toInstagramCreatorRow;
+  const creator = profile.data ? read(profile.data, handle, ctx.contacts, []) : null;
+  ctx.profileAttempts.set(key, creator ? "fetched" : "not_found");
+  if (!creator) return { ok: false, result: { handle, platform, error: "creator not found" } };
   ctx.store.putCreator(creator);
   return { ok: true, creator };
+}
+
+/** The ids of a creator's recent posts the response lists, stored as evidence; an Instagram reel's file link kept for this run. */
+function storePosts(ctx: ToolContext, creator: CreatorRow, platform: Platform, data: Extract<RunResult, { ok: true }>["data"]): string[] {
+  const rows: VideoRow[] =
+    platform === "tiktok"
+      ? listRows(data).flatMap((raw) => toVideoRow(raw, null, ctx.contacts) ?? [])
+      : instagramListRows(data).flatMap((raw) => {
+          const reel = toInstagramReelRow(raw, null, ctx.contacts);
+          if (reel?.videoUrl) ctx.videoUrls.set(reel.row.id, reel.videoUrl);
+          return reel ? [reel.row] : [];
+        });
+  return rows.filter((row) => row.author === creator.handle).map((row) => ctx.store.putVideo(row).id);
 }
 
 /**
@@ -41,19 +63,22 @@ export async function readProfile(ctx: ToolContext, handle: string): Promise<Pro
  * check the two calls run together, as before; a profile already read this run is not bought again.
  */
 export async function inspectCreator(ctx: ToolContext, args: Args): Promise<ToolResult> {
-  const handle = handleArg(args);
+  const platform = platformArg(args, ctx.allowedPlatforms);
+  const handle = handleArg(args, platform);
   const { checks, ignored } = toolChecks(ctx, args);
-  ctx.lookedFor.add(handle);
+  ctx.lookedFor.add(creatorKey(platform, handle));
   const sizeFirst = hasFollowerCheck(checks);
-  const postsCall = sizeFirst || ctx.store.getCreator(handle) ? null : ctx.anyapi.run("tiktok.profile_videos", { handle });
-  const profile = await readProfile(ctx, handle);
+  const postsEndpoint = platform === "tiktok" ? "tiktok.profile_videos" : "instagram.user_reels";
+  const postsCall = sizeFirst || ctx.store.getCreator(handle, platform) ? null : ctx.anyapi.run(postsEndpoint, { handle });
+  const profile = await readProfile(ctx, handle, platform);
   if (!profile.ok) return profile.result;
   const misses = followerMisses(profile.creator.followers, checks);
   if (misses.length) {
     const asked = misses.filter((c) => c.from === "question");
     const close = asked.length === 1 && asked[0] !== undefined && withinCloseBound(asked[0], profile.creator.followers);
     return {
-      evidence_id: `@${profile.creator.handle}`,
+      evidence_id: creatorRef(platform, profile.creator.handle),
+      platform,
       handle: profile.creator.handle,
       followers: profile.creator.followers,
       has_public_email: profile.creator.hasPublicEmail,
@@ -64,13 +89,9 @@ export async function inspectCreator(ctx: ToolContext, args: Args): Promise<Tool
   let creator = profile.creator;
   let postListError: string | undefined;
   if (creator.sampledVideoIds.length === 0) {
-    const posts = await (postsCall ?? ctx.anyapi.run("tiktok.profile_videos", { handle }));
+    const posts = await (postsCall ?? ctx.anyapi.run(postsEndpoint, { handle }));
     if (posts.ok) {
-      const sampled = listRows(posts.data).flatMap((raw) => {
-        const row = toVideoRow(raw, null, ctx.contacts);
-        return row && row.author === creator.handle ? [ctx.store.putVideo(row).id] : [];
-      });
-      creator = { ...creator, sampledVideoIds: sampled };
+      creator = { ...creator, sampledVideoIds: storePosts(ctx, creator, platform, posts.data) };
       ctx.store.putCreator(creator);
     } else {
       postListError = posts.error;
@@ -81,8 +102,10 @@ export async function inspectCreator(ctx: ToolContext, args: Args): Promise<Tool
 
 function summary(ctx: ToolContext, creator: CreatorRow): ToolResult {
   const f = creatorFigures(ctx.store, creator);
+  const platform = creator.platform ?? "tiktok";
   return {
-    evidence_id: `@${creator.handle}`,
+    evidence_id: creatorRef(platform, creator.handle),
+    platform,
     handle: creator.handle,
     followers: f.followers,
     bio: wrapData(cleanText(creator.bio, BIO_CHARS, () => undefined)),

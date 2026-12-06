@@ -213,7 +213,7 @@ describe("renderAnswer", () => {
   it("computes every creator figure from evidence, not from the model", () => {
     const { store, contacts } = storeWithCreator();
     const args = parseFinish({ answer: "x", creators: [{ handle: "ann", proof_video_id: "100", criteria: [] }] });
-    const answer = renderAnswer({ question: "q", tier: { kind: "free" }, args, store, contacts, nowSec: NOW_SEC, budgetNote: null, notFound: ["gone"], finishedBy: "model", dropped: [], regionLeftOut: false });
+    const answer = renderAnswer({ question: "q", tier: { kind: "free" }, args, store, contacts, nowSec: NOW_SEC, budgetNote: null, notFound: [{ handle: "gone", platform: "tiktok" }], finishedBy: "model", dropped: [], regionLeftOut: false });
     expect(answer.creators[0]).toMatchObject({
       followers: 4321,
       usualViews: 2000,

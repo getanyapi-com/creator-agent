@@ -7,6 +7,7 @@ import { splitSentences } from "../finish/textClaims.ts";
 import { CAPTION_CHARS } from "../tools/searchVideos.ts";
 import type { RunOutput } from "../trace.ts";
 import { CONTACT_PLACEHOLDER } from "../contacts.ts";
+import { creatorKey, profileUrl, validHandleFor, videoPlatform, videoUrl, type Platform } from "../platform.ts";
 import { clip } from "../untrusted.ts";
 import { gateCleaner, runHandles, type Cleaner } from "./clean.ts";
 import { mediaLink, pageLink } from "./links.ts";
@@ -16,7 +17,7 @@ import type { DisplayCreator, DisplayCriterion, DisplayEvidence, DisplayPattern,
 
 /** An evidence excerpt is as long as the caption the spec shows the model in a search row. */
 const EXCERPT_CHARS = CAPTION_CHARS;
-const HANDLE = /^[a-z0-9._]{2,24}$/;
+const HANDLE = /^[a-z0-9._]{1,30}$/;
 
 /** Transcript text without its WEBVTT header and cue timings. */
 function spoken(text: string): string {
@@ -48,25 +49,26 @@ function sentences(b: Builder, text: string): DisplaySentence[] {
   });
 }
 
-function evidence(b: Builder, evidenceId: string | null, fromCheck: boolean): DisplayEvidence | null {
-  const ref = evidenceId ? resolveEvidence(b.store, evidenceId) : null;
+/** The evidence a criterion cites; a bare `@handle` names the profile of the creator it is about, on `platform`. */
+function evidence(b: Builder, evidenceId: string | null, fromCheck: boolean, platform: Platform): DisplayEvidence | null {
+  const ref = evidenceId ? resolveEvidence(b.store, evidenceId, platform) : null;
   if (!ref) return null;
   if (ref.kind === "creator") {
-    const profile = pageLink(`https://www.tiktok.com/@${ref.author}`);
+    const profile = pageLink(profileUrl(ref.platform, ref.author));
     return profile ? { kind: "creator", url: profile, excerpt: null } : null;
   }
   const videoId = ref.id.replace(/^[tw]:/, "");
-  const url = pageLink(b.store.getVideo(videoId)?.url ?? `https://www.tiktok.com/@${ref.author}/video/${videoId}`);
+  const url = pageLink(b.store.getVideo(videoId)?.url ?? videoUrl(videoPlatform(videoId), ref.author, videoId));
   if (!url) return null;
   const text = ref.kind === "transcript" ? spoken(ref.text) : ref.text;
   const excerpt = fromCheck || !text ? null : b.clean("excerpt", wholePlaceholders(clip(text, EXCERPT_CHARS)));
   return { kind: ref.kind, url, excerpt: excerpt?.trim() ? excerpt : null };
 }
 
-function criterion(b: Builder, k: Criterion): DisplayCriterion | null {
+function criterion(b: Builder, k: Criterion, platform: Platform): DisplayCriterion | null {
   const text = k.check ? k.criterion : b.clean("model", k.criterion);
   if (!text?.trim()) return null;
-  return { text, state: k.state, source: k.check ? "check" : "claim", evidence: evidence(b, k.evidenceId, k.check !== null) };
+  return { text, state: k.state, source: k.check ? "check" : "claim", evidence: evidence(b, k.evidenceId, k.check !== null, platform) };
 }
 
 function video(b: Builder, v: AnswerVideo): DisplayVideo {
@@ -74,6 +76,7 @@ function video(b: Builder, v: AnswerVideo): DisplayVideo {
   const shown = caption ? b.clean("caption", caption) : null;
   return {
     id: v.id,
+    platform: v.platform ?? videoPlatform(v.id),
     url: v.url,
     creator: v.creator,
     views: v.views,
@@ -89,9 +92,11 @@ function video(b: Builder, v: AnswerVideo): DisplayVideo {
 }
 
 function creator(b: Builder, c: AnswerCreator): DisplayCreator {
-  const contact = revealContact(b.run, c.handle);
+  const platform = c.platform ?? "tiktok";
+  const contact = revealContact(b.run, c.handle, platform);
   return {
     handle: c.handle,
+    platform,
     profileUrl: c.profileUrl,
     avatarUrl: mediaLink(c.avatarUrl),
     followers: c.followers,
@@ -105,7 +110,7 @@ function creator(b: Builder, c: AnswerCreator): DisplayCreator {
     hasPublicEmail: contact.email !== null,
     hasPublicContact: contact.email !== null || contact.linkInBio !== null || contact.instagram !== null,
     proofVideo: video(b, c.proofVideo),
-    criteria: c.criteria.map((k) => criterion(b, k)).filter((k): k is DisplayCriterion => k !== null),
+    criteria: c.criteria.map((k) => criterion(b, k, platform)).filter((k): k is DisplayCriterion => k !== null),
   };
 }
 
@@ -127,12 +132,16 @@ function pattern(b: Builder, p: AnswerPattern): DisplayPattern[] {
   return [{ text, videoIds: p.videoIds, videos: videoRows(b, p.videoIds) }];
 }
 
-/** One section with its members' code-computed fields; heading and reason pass the gate like other model text. */
+/**
+ * One section with its members' code-computed fields, its creators by `creatorKey` (a section saved before
+ * Instagram names TikTok creators by handle); heading and reason pass the gate like other model text.
+ */
 function section(b: Builder, s: AnswerSection, creators: Map<string, DisplayCreator>): DisplaySection {
   const heading = b.clean("model", s.heading)?.trim() || (s.kind === "pattern" ? "" : CODE_HEADINGS[s.kind]);
   const reason = s.reason ? b.clean("model", s.reason)?.trim() || null : null;
   const videos = videoRows(b, s.videoIds);
-  return { kind: s.kind, heading, reason, creators: s.handles.flatMap((h) => creators.get(h) ?? []), videos, videoIds: videos.map((v) => v.id) };
+  const keys = s.keys ?? s.handles.map((h) => creatorKey("tiktok", h));
+  return { kind: s.kind, heading, reason, creators: keys.flatMap((k) => creators.get(k) ?? []), videos, videoIds: videos.map((v) => v.id) };
 }
 
 /**
@@ -147,7 +156,7 @@ export function buildDisplay(run: RunOutput, clean: Cleaner): DisplayRun {
   const authorOf = (id: string): string | null => store.getVideo(id)?.author ?? null;
   const limits = clean("model", a.limitsNote);
   const creators = a.creators.map((c) => creator(b, c));
-  const byHandle = new Map(creators.map((c) => [c.handle, c]));
+  const byCreator = new Map(creators.map((c) => [creatorKey(c.platform ?? "tiktok", c.handle), c]));
   return {
     question: clean("question", a.question) ?? "",
     answer: sentences(b, a.directAnswer),
@@ -157,11 +166,12 @@ export function buildDisplay(run: RunOutput, clean: Cleaner): DisplayRun {
     close: (a.close ?? []).map((c) => ({ ...creator(b, c), missed: clean("code", c.missed) ?? "" })),
     videos: a.videos.map((v) => video(b, v)),
     patterns: a.patterns.flatMap((p) => pattern(b, p)),
-    sections: (a.sections ?? []).map((s) => section(b, s, byHandle)),
+    sections: (a.sections ?? []).map((s) => section(b, s, byCreator)),
     assumptions: a.assumptions.map((s) => clean("model", s) ?? "").filter((s) => s.trim()),
     limits: limits?.trim() ? limits : null,
     limitsSentences: sentences(b, a.limitsNote),
     notFound: a.notFound.filter((h) => HANDLE.test(h)),
+    ...(a.notFoundByPlatform ? { notFoundByPlatform: a.notFoundByPlatform.filter((c) => validHandleFor(c.platform, c.handle) === c.handle) } : {}),
     budgetNote: a.budgetNote,
     finishedBy: a.finishedBy,
     steps: [...openingSteps(run), ...traceSteps(run.trace, (q) => clean("query", q), authorOf), ...closingSteps(run)],

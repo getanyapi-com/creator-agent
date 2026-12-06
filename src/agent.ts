@@ -12,12 +12,12 @@ import type { ChatMessage, ChatRequest } from "./llm.ts";
 import { callModel, type ChatResponse } from "./modelCall.ts";
 import { bytesBoundUsd, callBoundUsd, modelBoundUsd } from "./modelCost.ts";
 import { cleanUserText } from "./modelText.ts";
-import { budgetEndedSearch } from "./finish/budgetNote.ts";
+import { creatorKey, type Platform } from "./platform.ts";
 import { FINISH_ONLY_FROM, lastTurn, MAX_TURNS, NUDGE, progressNote, systemPrompt, userPrompt } from "./prompt.ts";
-import { budgetStatus, checkFinish, closeSession, emit, fixQuestionChecks, openSession, sinceStart, type ProgressListener, type Services, type Session } from "./session.ts";
+import { budgetStatus, checkFinish, closeSession, emit, fixQuestionChecks, openSession, researchEnded, sinceStart, type ProgressListener, type Services, type Session } from "./session.ts";
 import { canonicalCalls } from "./tools/canonical.ts";
 import { runTracedTool } from "./tools/traced.ts";
-import { FINISH_TOOL, RESEARCH_TOOLS } from "./tools/schemas.ts";
+import { FINISH_TOOL, researchTools } from "./tools/schemas.ts";
 import type { RunOutput, TraceToolCall, TraceTurn } from "./trace.ts";
 
 interface FinishState {
@@ -56,9 +56,10 @@ export async function runAgent(question: string, tier: Tier, services: Services,
   let stopReason = session.readable ? STOPPED.turns : STOPPED.question;
   try {
     if (session.readable) await readIntake(session);
+    const { allowedPlatforms } = session.ctx;
     const messages: ChatMessage[] = [
-      { role: "system", content: systemPrompt(session.ctx.nowSec) },
-      { role: "user", content: userPrompt(session.question, tier, session.ctx.budget.limitUsd, session.intake) },
+      { role: "system", content: systemPrompt(session.ctx.nowSec, allowedPlatforms) },
+      { role: "user", content: userPrompt(session.question, tier, session.ctx.budget.limitUsd, session.intake, instagramLeft(session)) },
     ];
     for (let turn = 1; session.readable && turn <= MAX_TURNS && !state.accepted; turn += 1) {
       const stop = await runTurn(session, messages, turn, state);
@@ -101,7 +102,7 @@ async function forced(session: Session, reason: string): Promise<FinishArgs> {
 async function readIntake(session: Session): Promise<void> {
   const { llm, budget } = session.ctx;
   const m = { llm, budget, prices: session.services.modelPrices, model: session.services.verifierModel };
-  fixQuestionChecks(session, await readQuestionChecks(m, session.question, sinceStart(session)));
+  fixQuestionChecks(session, await readQuestionChecks(m, session.question, sinceStart(session), session.namedPlatforms));
   if (session.intake.call) emit(session, intakeStep(session.intake));
 }
 
@@ -115,15 +116,20 @@ async function verifyAccepted(session: Session, args: FinishArgs): Promise<{ kep
   return done;
 }
 
+/** What is left of a free run's Instagram allowance, when the run researches Instagram and has one; else null. */
+function instagramLeft(session: Session): number | null {
+  return session.ctx.allowedPlatforms.has("instagram") ? session.ctx.anyapi.allowanceLeft("instagram") : null;
+}
+
 /**
  * A finish-only turn offers only finish, required, at low reasoning effort: at full effort the finish
  * call reasoned until it ran out of tokens and wrote nothing (finish_reason length, q03, 2026-11-20).
  */
-function requestFor(services: Services, messages: ChatMessage[], finishOnly: boolean): ChatRequest {
+function requestFor(session: Session, messages: ChatMessage[], finishOnly: boolean): ChatRequest {
   return {
-    models: services.agentModels,
+    models: session.services.agentModels,
     messages,
-    tools: finishOnly ? [FINISH_TOOL] : RESEARCH_TOOLS,
+    tools: finishOnly ? [FINISH_TOOL] : researchTools(session.ctx.allowedPlatforms),
     maxTokens: MODEL_MAX_TOKENS,
     timeoutMs: MODEL_TIMEOUT_MS,
     ...(finishOnly ? { reasoningEffort: "low" as const, toolChoice: "required" as const } : {}),
@@ -136,8 +142,8 @@ async function runTurn(session: Session, messages: ChatMessage[], turn: number, 
   const terminal = turn === MAX_TURNS;
   const { budget } = session.ctx;
   const { modelPrices: prices, agentModels } = session.services;
-  if (finishOnly) messages.push({ role: "user", content: lastTurn(budgetEndedSearch(budget)) });
-  const request = requestFor(session.services, messages, finishOnly);
+  if (finishOnly) messages.push({ role: "user", content: lastTurn(researchEnded(session)) });
+  const request = requestFor(session, messages, finishOnly);
   const startedMs = sinceStart(session);
   budget.setModelReserve(0);
   let res: ChatResponse;
@@ -154,7 +160,7 @@ async function runTurn(session: Session, messages: ChatMessage[], turn: number, 
   const { calls, removedIn } = canonicalCalls(res.toolCalls, request.tools ?? [], handles);
   const content = cleanUserText(res.content, handles).value;
   messages.push({ role: "assistant", content, ...(calls.length ? { tool_calls: calls } : {}) });
-  budget.setModelReserve(callBoundUsd(prices, { ...requestFor(session.services, messages, false), models: agentModels }));
+  budget.setModelReserve(callBoundUsd(prices, { ...requestFor(session, messages, false), models: agentModels }));
   const record: TraceTurn = { turn, model: res.model, startedMs, ms: res.ms, costUsd: res.chargedUsd, finishReason: res.finishReason, attempts: res.attempts, content, toolCalls: [], note: null };
   session.trace.push(record);
   emit(session, turnStep(record));
@@ -184,8 +190,9 @@ async function runTurn(session: Session, messages: ChatMessage[], turn: number, 
   record.toolCalls = traced;
   if (calls.length === 0) messages.push({ role: "user", content: NUDGE });
   else if (research.length > 0 && !state.accepted) {
-    const inspected = session.ctx.store.snapshot().creators.map((c) => c.handle);
-    messages.push({ role: "user", content: progressNote(inspected, Math.max(0, budget.spendableUsd), budget.limitUsd, MAX_TURNS - turn, session.intake.wanted) });
+    const inspected = session.ctx.store.snapshot().creators.map((c) => ({ handle: c.handle, platform: c.platform ?? ("tiktok" as Platform) }));
+    const left = { usd: Math.max(0, budget.spendableUsd), instagramUsd: instagramLeft(session) };
+    messages.push({ role: "user", content: progressNote(inspected, left, budget.limitUsd, MAX_TURNS - turn, session.intake.wanted, session.ctx.allowedPlatforms) });
   }
   return null;
 }
@@ -205,7 +212,7 @@ async function lookUpListed(session: Session, named: Named[], needsCountry: bool
   const want = handlesToLookUp(session.ctx, named, needsCountry);
   if (want.profiles.length === 0 && want.countries.length === 0) return;
   const done = await lookUp(session.ctx, want, sinceStart(session));
-  want.profiles.filter((h) => session.ctx.store.getCreator(h)).forEach((h) => session.lookedUp.add(h));
+  want.profiles.filter((c) => session.ctx.store.getCreator(c.handle, c.platform)).forEach((c) => session.lookedUp.add(creatorKey(c.platform, c.handle)));
   traced.push(done);
   emit(session, toolStep(done, () => null, () => null));
 }

@@ -21,7 +21,8 @@ export async function runServices(walletFetch: FetchFn | null = null): Promise<S
   const llm = new SurplusChat(SURPLUS_API_KEY);
   const models = [...AGENT_MODELS, VIDEO_MODELS.primary, VIDEO_MODELS.fallback, VERIFIER_MODEL, CONTACT_SCAN_MODEL];
   return {
-    anyapi: (budget) => (walletFetch === null ? new AnyApiClient(ANYAPI_HOUSE_API_KEY, budget, prices, pacedFetch) : new AnyApiClient(WALLET_KEY, budget, prices, walletFetch)),
+    anyapi: (budget, options) =>
+      walletFetch === null ? new AnyApiClient(ANYAPI_HOUSE_API_KEY, budget, prices, pacedFetch, options) : new AnyApiClient(WALLET_KEY, budget, prices, walletFetch, options),
     llm,
     agentModels: AGENT_MODELS,
     videoModels: VIDEO_MODELS,
@@ -40,9 +41,9 @@ export async function runServices(walletFetch: FetchFn | null = null): Promise<S
  */
 export function trackSpend(services: Services): { services: Services; spent: () => SpendSnapshot } {
   let budget: Budget | null = null;
-  const anyapi: Services["anyapi"] = (opened) => {
+  const anyapi: Services["anyapi"] = (opened, options) => {
     budget = opened;
-    return services.anyapi(opened);
+    return services.anyapi(opened, options);
   };
   const spent = (): SpendSnapshot => {
     const b = budget;

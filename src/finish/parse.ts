@@ -1,5 +1,6 @@
 import type { CriterionState } from "../answer.ts";
 import type { SentenceLabel } from "../display/types.ts";
+import { PLATFORMS, videoPlatform, type Platform } from "../platform.ts";
 import { NONE_EXCLUDED, type Excluded } from "./applyChecks.ts";
 import { parseChecks, type Check } from "./checks.ts";
 import type { CloseCreator, FinishClose } from "./close.ts";
@@ -16,6 +17,8 @@ export interface FinishCriterion {
 
 export interface FinishCreator {
   handle: string;
+  /** As the model named it, else its proof video's network; validation holds the two to agree. */
+  platform: Platform;
   proof_video_id: string;
   criteria: FinishCriterion[];
 }
@@ -64,6 +67,9 @@ function strings(value: unknown): string[] {
 
 const handleOf = (value: unknown): string => text(value).replace(/^@/, "").toLowerCase();
 
+/** The network named, else the proof video's: "reel:<shortcode>" is Instagram, digits TikTok. */
+const platformOf = (raw: Raw): Platform => PLATFORMS.find((p) => p === raw.platform) ?? videoPlatform(text(raw.proof_video_id));
+
 function criterion(raw: Raw): FinishCriterion {
   const state = text(raw.state).toLowerCase() as CriterionState;
   return {
@@ -83,10 +89,11 @@ export function parseFinish(raw: Raw): FinishArgs {
     checkProblems: problems,
     creators: list(raw.creators).map((c) => ({
       handle: handleOf(c.handle),
+      platform: platformOf(c),
       proof_video_id: text(c.proof_video_id),
       criteria: list(c.criteria).map(criterion),
     })),
-    closeNamed: list(raw.close).map((c) => ({ handle: handleOf(c.handle), proof_video_id: text(c.proof_video_id), evidence_id: text(c.evidence_id) || null })),
+    closeNamed: list(raw.close).map((c) => ({ handle: handleOf(c.handle), platform: platformOf(c), proof_video_id: text(c.proof_video_id), evidence_id: text(c.evidence_id) || null })),
     close: [],
     videos: list(raw.videos).map((v) => ({ video_id: text(v.video_id), note: text(v.note) })),
     patterns: list(raw.patterns).map((p) => ({ pattern: text(p.pattern), video_ids: strings(p.video_ids) })),

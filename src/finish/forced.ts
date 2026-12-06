@@ -9,10 +9,10 @@ import { splitSentences } from "./textClaims.ts";
 export function inspectedCreators(store: EvidenceStore): FinishCreator[] {
   return store
     .snapshot()
-    .creators.map((c) => ({ handle: c.handle, best: creatorFigures(store, c).best }))
+    .creators.map((c) => ({ handle: c.handle, platform: c.platform ?? "tiktok", best: creatorFigures(store, c).best }))
     .filter((c) => c.best !== null)
     .sort((a, b) => (b.best?.views ?? 0) - (a.best?.views ?? 0))
-    .map((c) => ({ handle: c.handle, proof_video_id: c.best?.id ?? "", criteria: [] }));
+    .map((c) => ({ handle: c.handle, platform: c.platform, proof_video_id: c.best?.id ?? "", criteria: [] }));
 }
 
 /**

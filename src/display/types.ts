@@ -1,4 +1,5 @@
-import type { CriterionState } from "../answer.ts";
+import type { CriterionState, NotFoundCreator } from "../answer.ts";
+import type { Platform } from "../platform.ts";
 
 /**
  * The display object (round 4, A1): the only thing a web server may send to a browser or publish.
@@ -35,6 +36,8 @@ export interface DisplayRun {
   limitsSentences: DisplaySentence[];
   /** Handles the agent looked for and could not find. */
   notFound: string[];
+  /** The same, each with its network; absent on runs saved before Instagram, whose `notFound` are TikTok's. */
+  notFoundByPlatform?: NotFoundCreator[];
   /** Why the research stopped early because of the budget, in plain words; written by the code. */
   budgetNote: string | null;
   /** model: the agent's answer; forced: the code's, when the agent did not finish; unconfirmed: nothing the agent wrote could be confirmed (round 4, F5). */
@@ -59,6 +62,8 @@ export interface DisplaySentence {
 
 export interface DisplayCreator {
   handle: string;
+  /** Set on every run since Instagram; absent on runs saved before, which are TikTok's. */
+  platform?: Platform;
   profileUrl: string;
   avatarUrl: string | null;
   followers: number | null;
@@ -84,7 +89,10 @@ export interface DisplayCloseCreator extends DisplayCreator {
 }
 
 export interface DisplayVideo {
+  /** Digits on TikTok, "reel:<shortcode>" on Instagram. */
   id: string;
+  /** Set on every run since Instagram; absent on runs saved before, which are TikTok's. */
+  platform?: Platform;
   url: string;
   creator: string;
   views: number | null;
@@ -179,6 +187,6 @@ export interface RevealedContact {
   email: string | null;
   /** The creator's link in bio: the profile link, else a web address written in the bio; null when there is none. */
   linkInBio: string | null;
-  /** The Instagram handle the bio or profile link points to, lowercased without its @; null when there is none. */
+  /** The Instagram handle the bio or profile link points to, lowercased without its @; null when there is none, and always for an Instagram creator. */
   instagram: string | null;
 }

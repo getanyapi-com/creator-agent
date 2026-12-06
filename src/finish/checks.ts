@@ -1,6 +1,8 @@
 import type { CriterionState } from "../answer.ts";
 import type { EvidenceStore } from "../evidence.ts";
 import { daysAgo } from "../metrics.ts";
+import type { Platform } from "../platform.ts";
+import { creatorRef } from "./evidenceRef.ts";
 
 export const CHECK_KINDS = ["followers_at_most", "followers_at_least", "proof_views_at_least", "proof_posted_within_days", "proof_region"] as const;
 
@@ -116,22 +118,22 @@ function compare(actual: number | null, ok: (a: number) => boolean): CriterionSt
  * Decides a check from evidence. A missing field is unknown, never zero: followers come only from an
  * inspected profile, and a profile read that gave no count leaves them unknown.
  */
-export function decideCheck(store: EvidenceStore, handle: string, proofVideoId: string, check: Check, nowSec: number): Decided {
-  const followers = store.getCreator(handle)?.followers ?? null;
+export function decideCheck(store: EvidenceStore, handle: string, platform: Platform, proofVideoId: string, check: Check, nowSec: number): Decided {
+  const followers = store.getCreator(handle, platform)?.followers ?? null;
   const proof = store.getVideo(proofVideoId);
   const v = Number(check.value);
   const on = (evidence_id: string, actual: number | null, ok: (a: number) => boolean): Decided => ({ criterion: checkLabel(check), state: compare(actual, ok), evidence_id, actual });
   switch (check.kind) {
     case "followers_at_most":
-      return on(`@${handle}`, followers, (a) => a <= v);
+      return on(creatorRef(platform, handle), followers, (a) => a <= v);
     case "followers_at_least":
-      return on(`@${handle}`, followers, (a) => a >= v);
+      return on(creatorRef(platform, handle), followers, (a) => a >= v);
     case "proof_views_at_least":
       return on(proofVideoId, proof?.views ?? null, (a) => a >= v);
     case "proof_posted_within_days":
       return on(proofVideoId, daysAgo(proof?.createdUtc ?? null, nowSec), (a) => a <= v);
     case "proof_region":
-      return decideCountry(store, handle, proofVideoId, String(check.value));
+      return decideCountry(store, handle, platform, proofVideoId, String(check.value));
   }
 }
 
@@ -139,10 +141,10 @@ export function decideCheck(store: EvidenceStore, handle: string, proofVideoId: 
  * A country limit means where the creator is based: decided on the home country when the evidence holds
  * one, and on the proof video's region otherwise. The criterion names the fact that decided it.
  */
-function decideCountry(store: EvidenceStore, handle: string, proofVideoId: string, asked: string): Decided {
-  const home = store.getCountry(handle)?.country ?? null;
+function decideCountry(store: EvidenceStore, handle: string, platform: Platform, proofVideoId: string, asked: string): Decided {
+  const home = store.getCountry(handle, platform)?.country ?? null;
   const state = (actual: string | null): CriterionState => (actual === null ? "unknown" : actual === asked ? "supported" : "contradicted");
-  if (home !== null) return { criterion: basedIn(asked), state: state(home), evidence_id: `@${handle}`, actual: home, basis: "home" };
+  if (home !== null) return { criterion: basedIn(asked), state: state(home), evidence_id: creatorRef(platform, handle), actual: home, basis: "home" };
   const region = store.getVideo(proofVideoId)?.region?.toUpperCase() ?? null;
   return { criterion: postedFrom(asked), state: state(region), evidence_id: proofVideoId, actual: region, basis: "video" };
 }

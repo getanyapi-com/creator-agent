@@ -2,6 +2,7 @@ import type { Excluded } from "./finish/applyChecks.ts";
 import type { SentenceLabel } from "./display/types.ts";
 import type { Check } from "./finish/checks.ts";
 import type { AnswerSection } from "./finish/sections.ts";
+import type { Platform } from "./platform.ts";
 
 /** The answer object a run returns. Every figure in it is computed by the code from evidence rows. */
 export type CriterionState = "supported" | "contradicted" | "unknown";
@@ -16,6 +17,8 @@ export interface Criterion {
 
 export interface AnswerVideo {
   id: string;
+  /** Set on every run since Instagram; absent on runs saved before, which are TikTok's. */
+  platform?: Platform;
   url: string;
   creator: string;
   views: number | null;
@@ -31,6 +34,8 @@ export interface AnswerVideo {
 
 export interface AnswerCreator {
   handle: string;
+  /** Set on every run since Instagram; absent on runs saved before, which are TikTok's. */
+  platform?: Platform;
   profileUrl: string;
   /** The profile picture link from TikTok's CDN; it expires within hours. Never sent to a model. */
   avatarUrl?: string;
@@ -67,6 +72,12 @@ export interface DroppedClaim {
 
 export type Tier = { kind: "free" } | { kind: "wallet"; budgetUsd: number };
 
+/** A creator the agent looked for and could not find, on the network it looked on. */
+export interface NotFoundCreator {
+  handle: string;
+  platform: Platform;
+}
+
 export interface Answer {
   question: string;
   tier: Tier["kind"];
@@ -87,6 +98,8 @@ export interface Answer {
   limitsNote: string;
   /** Handles the agent looked for and could not find, listed by the code. */
   notFound: string[];
+  /** The same, each with its network; absent on runs saved before Instagram, whose `notFound` are TikTok's. */
+  notFoundByPlatform?: NotFoundCreator[];
   budgetNote: string | null;
   /** model: the agent's answer; forced: the code's, when the agent did not finish; unconfirmed: nothing the agent wrote could be confirmed (round 4, F5). */
   finishedBy: "model" | "forced" | "unconfirmed";

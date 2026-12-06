@@ -57,7 +57,7 @@ describe("the display object (round 4, A1)", () => {
     expect(display.steps.map((s) => s.label)).toEqual([
       "Read the limits the question states",
       "Planned the next steps",
-      'Searched "pottery mugs"',
+      'Searched TikTok for "pottery mugs"',
       "Looked at @amber",
       "Planned the next steps",
       "Read the words of a video by @amber",

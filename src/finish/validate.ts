@@ -1,11 +1,13 @@
 import type { DroppedClaim } from "../answer.ts";
 import type { EvidenceStore } from "../evidence.ts";
-import { applyChecks } from "./applyChecks.ts";
-import { basedIn, checkLabel, countryInText, type Check } from "./checks.ts";
+import { creatorKey, type Platform } from "../platform.ts";
+import { applyChecks, type Removed } from "./applyChecks.ts";
+import { basedIn, checkLabel, countryInText } from "./checks.ts";
 import { admitClose, closeShown, type FinishClose } from "./close.ts";
 import { evidenceText } from "./evidenceText.ts";
-import { resolveEvidence } from "./evidenceRef.ts";
+import { creatorRef, resolveEvidence } from "./evidenceRef.ts";
 import type { FinishArgs, FinishCreator, FinishCriterion } from "./parse.ts";
+import { memberKey } from "./sections.ts";
 import { keepSupportedSentences, splitSentences, textProblems, type TextRules } from "./textClaims.ts";
 
 /** The start of every failure about a figure, so checks can tell those apart. */
@@ -16,7 +18,7 @@ export interface RunFacts {
   nowSec: number;
   notFound: string[];
   wanted: number | null;
-  /** Handles whose profile the code looked up for a finish; absent offline, where nothing is looked up. */
+  /** Creators (`creatorKey`) whose profile the code looked up for a finish; absent offline, where nothing is looked up. */
   lookedUp?: ReadonlySet<string>;
 }
 
@@ -69,7 +71,8 @@ export function validateFinish(store: EvidenceStore, args: FinishArgs, run: RunF
   const checked = applyChecks(store, written, args.checks, run.nowSec);
   lookedUpOutside(store, checked.removed, run.lookedUp, fail);
   // A nominee that misses nothing is listed whether or not close matches are shown.
-  const admitted = admitClose({ store, checks: args.checks, nowSec: run.nowSec, exact: new Set(checked.creators.map((c) => c.handle)) }, [...checked.oneMiss.map(nominated), ...args.closeNamed]);
+  const exact = new Set(checked.creators.map((c) => creatorKey(c.platform, c.handle)));
+  const admitted = admitClose({ store, checks: args.checks, nowSec: run.nowSec, exact }, [...checked.oneMiss.map(nominated), ...args.closeNamed]);
   const closeFound = closeShown(checked.creators.length, run.wanted) ? admitted : { ...admitted, close: [], notes: [] };
   const sections = args.sections.map((s, i) => ({ ...s, heading: textCheck(`section ${i + 1} heading`, s.heading), reason: textCheck(`section ${i + 1} reason`, s.reason) }));
   const answer = withoutCreatorList(textCheck("answer", args.answer), checked.creators.map((c) => c.handle), fail);
@@ -98,23 +101,23 @@ export function validateFinish(store: EvidenceStore, args: FinishArgs, run: RunF
  * the question set, is a failed claim, as is one whose home country (which only a lookup gives) breaks
  * the question's country limit, so a finish with a retry left is sent back to replace them.
  */
-function lookedUpOutside(store: EvidenceStore, removed: { handle: string; failed: Check[] }[], lookedUp: ReadonlySet<string> | undefined, fail: Fail): void {
+function lookedUpOutside(store: EvidenceStore, removed: Removed[], lookedUp: ReadonlySet<string> | undefined, fail: Fail): void {
   for (const r of removed) {
-    const followers = lookedUp?.has(r.handle) ? r.failed.filter((c) => c.kind === "followers_at_most" || c.kind === "followers_at_least") : [];
-    const home = store.getCountry(r.handle)?.country;
+    const followers = lookedUp?.has(creatorKey(r.platform, r.handle)) ? r.failed.filter((c) => c.kind === "followers_at_most" || c.kind === "followers_at_least") : [];
+    const home = store.getCountry(r.handle, r.platform)?.country;
     const country = home ? r.failed.filter((c) => c.kind === "proof_region") : [];
     const facts = [
       followers.length ? `the follower count is outside the question's limit (${followers.map(checkLabel).join("; ")})` : "",
       home && country.length ? `the creator is ${basedIn(home)}, not ${countryInText(String(country[0]?.value))} as the question asks` : "",
     ].filter(Boolean);
-    if (facts.length) fail(`@${r.handle}`, `the code looked this creator up: ${facts.join("; ")}; remove them and list a creator who fits`);
+    if (facts.length) fail(creatorRef(r.platform, r.handle), `the code looked this creator up: ${facts.join("; ")}; remove them and list a creator who fits`);
   }
 }
 
 /** A creator the checks removed for one miss, nominated as close with the first content claim it was given as its topic. */
 function nominated(c: FinishCreator): FinishClose {
   const topic = c.criteria.find((k) => !k.check && k.state === "supported" && k.evidence_id);
-  return { handle: c.handle, proof_video_id: c.proof_video_id, evidence_id: topic?.evidence_id ?? null };
+  return { handle: c.handle, platform: c.platform, proof_video_id: c.proof_video_id, evidence_id: topic?.evidence_id ?? null };
 }
 
 /**
@@ -133,22 +136,31 @@ function withoutCreatorList(answer: string, handles: string[], fail: Fail): stri
  * would vanish from the answer, which once left it with no creator and no text (a6, 2026-12-05).
  */
 function unlistedSectionMembers(args: FinishArgs, fail: Fail): void {
-  const listed = new Set(args.creators.map((c) => c.handle));
+  const keys = args.creators.map((c) => creatorKey(c.platform, c.handle));
+  const handles = new Set(args.creators.map((c) => c.handle));
+  // A bare @handle is listed when any creator has it; one on both networks is placed when the sections are settled.
+  const listed = (m: string): boolean => (/^(?:tt|ig):/i.test(m) ? memberKey(m, keys) !== null : handles.has(m.replace(/^@/, "").toLowerCase()));
   args.sections.forEach((s, i) => {
     if (s.kind === "pattern") return;
-    for (const h of s.members.map((m) => m.replace(/^@/, "").toLowerCase()).filter((m) => !listed.has(m))) {
-      fail(`section ${i + 1} @${h}`, "this creator is in a section but not in creators; list it in creators with its proof video, or remove it from the section");
+    for (const m of s.members.filter((member) => !listed(member))) {
+      fail(`section ${i + 1} ${/^(?:tt|ig):/i.test(m) ? m : `@${m.replace(/^@/, "").toLowerCase()}`}`, "this creator is in a section but not in creators; list it in creators with its proof video, or remove it from the section");
     }
   });
 }
 
+const NAMES: Record<Platform, string> = { tiktok: "TikTok", instagram: "Instagram" };
+
+/** A creator is listed once per network, with a proof video of its own on that network. */
 function checkCreator(store: EvidenceStore, c: FinishCreator, seen: Set<string>, fail: Fail): boolean {
-  const label = `@${c.handle}`;
-  if (seen.has(c.handle)) return fail(label, "listed twice");
-  seen.add(c.handle);
+  const label = creatorRef(c.platform, c.handle);
+  const key = creatorKey(c.platform, c.handle);
+  if (seen.has(key)) return fail(label, "listed twice");
+  seen.add(key);
   const proof = store.getVideo(c.proof_video_id);
   if (!proof) return fail(label, `proof video ${c.proof_video_id || "(none)"} is not in the evidence`);
-  if (proof.author !== c.handle) return fail(label, `proof video ${proof.id} is by @${proof.author}, not ${label}`);
+  const on = proof.platform ?? "tiktok";
+  if (on !== c.platform) return fail(label, `proof video ${proof.id} is on ${NAMES[on]}, not ${NAMES[c.platform]}`);
+  if (proof.author !== c.handle) return fail(label, `proof video ${proof.id} is by @${proof.author}, not @${c.handle}`);
   return true;
 }
 
@@ -163,9 +175,9 @@ function criterionOrNothing(store: EvidenceStore, c: FinishCreator, k: FinishCri
   if (!k.criterion) return fail(label, "criterion text is empty") || [];
   if (k.state === "unknown") return [{ ...k, evidence_id: null }];
   if (!k.evidence_id) return fail(label, `a ${k.state} criterion needs an evidence id`) || [];
-  const ref = resolveEvidence(store, k.evidence_id);
+  const ref = resolveEvidence(store, k.evidence_id, c.platform);
   if (!ref) return fail(label, `evidence ${k.evidence_id} is not in the evidence store`) || [];
-  if (ref.author !== c.handle) return fail(label, `evidence ${k.evidence_id} belongs to @${ref.author}, not @${c.handle}`) || [];
+  if (ref.author !== c.handle || ref.platform !== c.platform) return fail(label, `evidence ${k.evidence_id} belongs to ${creatorRef(ref.platform, ref.author)}, not ${creatorRef(c.platform, c.handle)}`) || [];
   if (!ref.text) return fail(label, `evidence ${k.evidence_id} holds no text that could show this; cite a caption, transcript, watched video or bio, declare a check, or mark it unknown`) || [];
   return [k];
 }

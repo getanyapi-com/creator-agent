@@ -1,35 +1,57 @@
 import type { ContactStore } from "../contactStore.ts";
 import type { Contact } from "../contacts.ts";
 import type { Observation, VideoRow, WatchRow } from "../evidence.ts";
+import { toInstagramReelRow } from "../ingestInstagram.ts";
 import { cleanText, wrapData } from "../untrusted.ts";
 import { downscaleVideo } from "../video/downscale.ts";
-import { fetchVideoFile } from "../video/fetchVideo.ts";
+import { fetchVideoFile, type Fetched } from "../video/fetchVideo.ts";
 import { MAX_WATCH_SECONDS } from "../video/limits.ts";
 import { probeSeconds } from "../video/probe.ts";
 import { watchVideo, type WatchOutput } from "../video/watch.ts";
 import type { Args } from "./args.ts";
-import { budgetError, type ToolContext, type ToolResult } from "./context.ts";
+import { callError, type ToolContext, type ToolResult } from "./context.ts";
 import { resolveVideo } from "./resolveVideo.ts";
+
+const NO_FILE = "no downloadable file (deleted, private or a photo post)";
 
 /** Downloads a video, has a video model watch it, and stores what it saw apart from why it worked. */
 export async function inspectVideo(ctx: ToolContext, args: Args): Promise<ToolResult> {
   const resolved = await resolveVideo(ctx, args);
-  if (!resolved.ok) return resolved.failure.refused ? budgetError(resolved.failure.error) : { error: resolved.failure.error };
+  if (!resolved.ok) return callError(ctx, resolved.failure);
   const video = resolved.video;
   const cached = ctx.store.getWatch(video.id);
   if (cached) return watchForModel(cached, video);
+  if (video.platform === "instagram") return inspectReel(ctx, video);
   const download = await ctx.anyapi.run("tiktok.video_download", { url: video.url });
-  if (!download.ok) return download.refused ? budgetError(download.error) : { video: video.id, error: download.error };
+  if (!download.ok) return callError(ctx, download, { video: video.id });
   const fileUrl = download.data?.sdVideoUrl ?? download.data?.videoUrl;
-  if (typeof fileUrl !== "string") return { video: video.id, error: "no downloadable file (deleted, private or a photo post)" };
+  if (typeof fileUrl !== "string") return { video: video.id, error: NO_FILE };
   const stated = numberOrNull(download.data?.durationSeconds) ?? video.durationSeconds;
   if (stated !== null && stated > MAX_WATCH_SECONDS) return tooLong(video);
-  return ctx.videoSlot(() => watchFile(ctx, video, fileUrl, numberOrNull(download.data?.durationSeconds)));
+  return ctx.videoSlot(async () => watchFile(ctx, video, await fetchVideoFile(fileUrl), numberOrNull(download.data?.durationSeconds)));
 }
 
-/** Downloads the file and has it watched; the file's bytes, and every copy made of them, are released when this returns. */
-async function watchFile(ctx: ToolContext, video: VideoRow, fileUrl: string, statedSeconds: number | null): Promise<ToolResult> {
-  const file = await fetchVideoFile(fileUrl);
+/**
+ * A reel is watched from the file link a search, a creator's reels or the reel itself gave this run, with no
+ * other call; when there is none or it no longer answers (they expire), `instagram.post` gives a fresh one.
+ */
+async function inspectReel(ctx: ToolContext, video: VideoRow): Promise<ToolResult> {
+  if (video.durationSeconds !== null && video.durationSeconds > MAX_WATCH_SECONDS) return tooLong(video);
+  return ctx.videoSlot(async () => {
+    const known = ctx.videoUrls.get(video.id);
+    const first = known ? await fetchVideoFile(known) : null;
+    if (first && (first.ok || first.tooLarge)) return watchFile(ctx, video, first, video.durationSeconds);
+    const post = await ctx.anyapi.run("instagram.post", { url: video.url });
+    if (!post.ok) return callError(ctx, post, { video: video.id });
+    const reel = post.data ? toInstagramReelRow(post.data, null, ctx.contacts) : null;
+    if (!reel?.videoUrl) return { video: video.id, error: NO_FILE };
+    ctx.videoUrls.set(video.id, reel.videoUrl);
+    return watchFile(ctx, video, await fetchVideoFile(reel.videoUrl), reel.row.durationSeconds ?? video.durationSeconds);
+  });
+}
+
+/** Has a downloaded file watched; the file's bytes, and every copy made of them, are released when this returns. */
+async function watchFile(ctx: ToolContext, video: VideoRow, file: Fetched, statedSeconds: number | null): Promise<ToolResult> {
   if (!file.ok && file.tooLarge) return tooLong(video);
   if (!file.ok) return { video: video.id, error: file.error };
   const seconds = (await probeSeconds(file.bytes)) ?? statedSeconds;
@@ -60,7 +82,7 @@ function numberOrNull(value: unknown): number | null {
 
 /** What the video model wrote, cleaned like TikTok text before it is stored, shown or passed to the agent. */
 export function cleanWatch(video: VideoRow, watched: WatchOutput, contacts: ContactStore): WatchRow {
-  const sink = (found: Contact[]): void => contacts.add(video.author, found, "video");
+  const sink = (found: Contact[]): void => contacts.add(video.author, found, "video", video.platform);
   const clean = (o: Observation): Observation => ({ at: cleanText(o.at, Infinity, sink), what: cleanText(o.what, Infinity, sink) });
   return {
     videoId: video.id,

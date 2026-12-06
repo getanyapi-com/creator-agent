@@ -3,8 +3,10 @@ import type { Spender } from "../budget.ts";
 import { MODEL_MAX_TOKENS, MODEL_TIMEOUT_MS } from "../limits.ts";
 import type { ChatModel, ChatRequest } from "../llm.ts";
 import type { ModelPrices } from "../modelCost.ts";
+import { creatorKey } from "../platform.ts";
 import { askReadable } from "./askReadable.ts";
 import { TOPIC_CRITERION, topicClaim } from "./close.ts";
+import { creatorRef, parseCreatorRef } from "./evidenceRef.ts";
 import type { FinishArgs } from "./parse.ts";
 import { patternHeading } from "./patternHeading.ts";
 import { creatorDigest, videoDigest, type SubjectContext } from "./subjects.ts";
@@ -30,7 +32,7 @@ type Answer = "supported" | "contradicted" | "not shown";
 
 interface Item {
   id: string;
-  /** The creator (`@handle`) or video (`video <id>`) the claim is about, whose evidence judges it. */
+  /** The creator (`@handle`, `ig:@handle` on Instagram) or video (`video <id>`) the claim is about, whose evidence judges it. */
   about: string;
   claim: string;
   /** The evidence id the claim cites; null for a pattern's video. */
@@ -52,10 +54,10 @@ function itemsFor(args: FinishArgs, question: string): Item[] {
       if (k.check || k.state === "unknown" || !k.evidence_id) return;
       // A creator listed from the close list carries the topic as its claim, checked as a close creator's is.
       const claim = k.criterion === TOPIC_CRITERION ? topicClaim(question) : k.criterion;
-      items.push({ at: `c${ci}.${ki}`, about: `@${c.handle}`, claim, cites: k.evidence_id });
+      items.push({ at: `c${ci}.${ki}`, about: creatorRef(c.platform, c.handle), claim, cites: k.evidence_id });
     }),
   );
-  args.close.forEach((c, i) => items.push({ at: `k${i}`, about: `@${c.handle}`, claim: topicClaim(question), cites: c.evidence_id }));
+  args.close.forEach((c, i) => items.push({ at: `k${i}`, about: creatorRef(c.platform, c.handle), claim: topicClaim(question), cites: c.evidence_id }));
   args.patterns.forEach((p, pi) =>
     [...new Set(p.video_ids)].forEach((vid) => items.push({ at: `p${pi}.${vid}`, about: `video ${vid}`, claim: `This video uses the hook or pattern: ${p.pattern}`, cites: null })),
   );
@@ -64,15 +66,15 @@ function itemsFor(args: FinishArgs, question: string): Item[] {
 
 /** The subjects the items are about: each creator in full, and each pattern video with its creator's figures. */
 function subjectsFor(ctx: SubjectContext, items: Item[]): Record<string, unknown> {
-  const handles = [...new Set(items.filter((i) => i.about.startsWith("@")).map((i) => i.about.slice(1)))];
+  const creators = [...new Map(items.flatMap((i) => parseCreatorRef(i.about, "tiktok") ?? []).map((c) => [creatorKey(c.platform, c.handle), c])).values()];
   const videoIds = [...new Set(items.filter((i) => i.about.startsWith("video ")).map((i) => i.about.slice(6)))];
   // A pattern video by a creator given above is among that creator's videos already.
-  const listed = new Set(handles);
+  const listed = new Set(creators.map((c) => creatorKey(c.platform, c.handle)));
   return {
-    creators: handles.map((h) => creatorDigest(ctx, h)),
+    creators: creators.map((c) => creatorDigest(ctx, c.handle, c.platform)),
     videos: videoIds.flatMap((id) => {
       const v = ctx.store.getVideo(id);
-      return v && !listed.has(v.author) ? [videoDigest(ctx, v)] : [];
+      return v && !listed.has(creatorKey(v.platform ?? "tiktok", v.author)) ? [videoDigest(ctx, v)] : [];
     }),
   };
 }
@@ -157,7 +159,7 @@ function apply(args: FinishArgs, verdicts: Map<string, Answer>, failure: string 
       if (k.check || k.state === "unknown" || !k.evidence_id) return k;
       const answer = verdicts.get(`c${ci}.${ki}`);
       if (answer === k.state) return k;
-      notes.push({ claim: `@${c.handle} "${k.criterion}" (${k.state})`, reason: `${why(answer)}; set to unknown` });
+      notes.push({ claim: `${creatorRef(c.platform, c.handle)} "${k.criterion}" (${k.state})`, reason: `${why(answer)}; set to unknown` });
       return { ...k, state: "unknown" as const };
     }),
   }));
@@ -171,7 +173,7 @@ function apply(args: FinishArgs, verdicts: Map<string, Answer>, failure: string 
   const close = args.close.filter((c, i) => {
     const answer = verdicts.get(`k${i}`);
     if (answer === "supported") return true;
-    notes.push({ claim: `close @${c.handle} on topic`, reason: `${why(answer)}; not shown as close` });
+    notes.push({ claim: `close ${creatorRef(c.platform, c.handle)} on topic`, reason: `${why(answer)}; not shown as close` });
     return false;
   });
   return { kept: { ...args, creators, patterns, close }, notes };

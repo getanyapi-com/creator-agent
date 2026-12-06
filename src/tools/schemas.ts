@@ -1,20 +1,26 @@
-import { ENDPOINTS, INSPECT_CREATOR_USD } from "../endpoints.ts";
+import { ENDPOINTS, INSPECT_CREATOR_USD, INSPECT_INSTAGRAM_CREATOR_USD, type Endpoint } from "../endpoints.ts";
 import type { ToolSpec } from "../llm.ts";
 import { formatUsd as usd } from "../money.ts";
+import { PLATFORMS, type Platform } from "../platform.ts";
 import { CHECK_KINDS, CHECK_SOURCES } from "../finish/checks.ts";
 import { DAYS, SORTS } from "./args.ts";
 
-const SEARCH_USD = usd(ENDPOINTS["tiktok.search_keyword"].priceUsd);
-const ACCOUNTS_USD = usd(ENDPOINTS["tiktok.search_users"].priceUsd);
-const CREATOR_USD = usd(INSPECT_CREATOR_USD);
-const TRANSCRIPT_USD = usd(ENDPOINTS["tiktok.video_transcript"].priceUsd);
-const WATCH_USD = usd(ENDPOINTS["tiktok.video_download"].priceUsd);
+const price = (e: Endpoint): string => usd(ENDPOINTS[e].priceUsd);
+const ACCOUNTS_USD = price("tiktok.search_users");
+
+/** What each tool costs on each network, as its description states it. */
+const COSTS: Record<Platform, { search: string; creator: string; transcript: string; watch: string }> = {
+  tiktok: { search: price("tiktok.search_keyword"), creator: usd(INSPECT_CREATOR_USD), transcript: price("tiktok.video_transcript"), watch: price("tiktok.video_download") },
+  instagram: { search: price("instagram.reels_search"), creator: usd(INSPECT_INSTAGRAM_CREATOR_USD), transcript: price("instagram.media_transcript"), watch: `${usd(0)} for a reel a search or a creator's reels already listed, else ${price("instagram.post")}` },
+};
+
+const NAMES: Record<Platform, string> = { tiktok: "TikTok", instagram: "Instagram" };
 
 function tool(name: string, description: string, properties: Record<string, unknown>, required: string[]): ToolSpec {
   return { type: "function", function: { name, description, parameters: { type: "object", properties, required } } };
 }
 
-const video = { type: "string", description: "A video id from an earlier result, or a TikTok video URL." };
+const video = { type: "string", description: "A video id from an earlier result (TikTok digits, or reel:<shortcode> for an Instagram reel), or a TikTok video URL or Instagram reel URL." };
 
 const checkItems = {
   type: "object",
@@ -40,6 +46,12 @@ const toolChecks = {
   items: checkItems,
 };
 
+const platform = {
+  type: "string",
+  enum: [...PLATFORMS],
+  description: "The creator's network; left out, the proof video's (reel:<shortcode> is Instagram, digits TikTok).",
+};
+
 const criterion = {
   type: "object",
   properties: {
@@ -47,7 +59,8 @@ const criterion = {
     state: { type: "string", enum: ["supported", "contradicted", "unknown"] },
     evidence_id: {
       type: "string",
-      description: "Text that shows it: a video id (its caption), @handle (bio), t:<video id> (transcript) or w:<video id> (watched). Required unless unknown.",
+      description:
+        "Text that shows it: a video id (its caption; TikTok digits or reel:<shortcode>), @handle (this creator's bio; tt:@handle or ig:@handle names the network), t:<video id> (transcript, as t:reel:<shortcode>) or w:<video id> (watched, as w:reel:<shortcode>). Required unless unknown.",
     },
   },
   required: ["criterion", "state"],
@@ -65,6 +78,7 @@ export const FINISH_TOOL = tool(
         type: "object",
         properties: {
           handle: { type: "string" },
+          platform,
           proof_video_id: { type: "string", description: "A video by this creator that you saw and that proves the fit." },
           criteria: { type: "array", items: criterion },
         },
@@ -79,6 +93,7 @@ export const FINISH_TOOL = tool(
         type: "object",
         properties: {
           handle: { type: "string" },
+          platform,
           proof_video_id: { type: "string", description: "A video by this creator that you saw, on the question's topic." },
           evidence_id: { type: "string", description: "The evidence id whose text shows the topic, as a criterion cites it: a video id (its caption), t:<video id>, w:<video id> or @handle. Left out, the proof video's caption." },
         },
@@ -108,7 +123,7 @@ export const FINISH_TOOL = tool(
           kind: { type: "string", enum: ["best", "group", "pattern"] },
           heading: { type: "string", description: "A few words, no numbers." },
           reason: { type: "string", description: "One or two sentences the cited evidence shows, creators only as @handle, no numbers." },
-          members: { type: "array", items: { type: "string" }, description: "@handle of each creator, or the video ids for a pattern." },
+          members: { type: "array", items: { type: "string" }, description: "@handle of each creator (tt:@handle or ig:@handle when the same handle is on both networks), or the video ids for a pattern." },
         },
         required: ["kind", "heading", "reason", "members"],
       },
@@ -119,36 +134,56 @@ export const FINISH_TOOL = tool(
   ["answer", "creators"],
 );
 
-export const RESEARCH_TOOLS: ToolSpec[] = [
-  tool(
-    "search_videos",
-    `One page of TikTok videos for a phrase. Search the words creators write or say, or an app or brand name. Asking the same search again returns its next page. Costs ${SEARCH_USD}. Rows that already miss a views, recency or region check are left out. Rows carry no follower counts: inspect_creator reads them.`,
-    {
-      query: { type: "string" },
-      sort: { type: "string", enum: [...SORTS] },
-      days: { type: "integer", enum: [...DAYS], description: "Only videos posted in the last N days; 0 means any time." },
-      checks: toolChecks,
-    },
-    ["query"],
-  ),
-  tool(
-    "search_accounts",
-    `One page of TikTok accounts for a phrase, each with its follower count, number of videos, whether it is verified, its bio and a country hint. Asking the same search again returns its next page. Costs ${ACCOUNTS_USD}. The rows are hints for choosing whom to inspect, not evidence: a creator is listed only after inspect_creator and a video of theirs.`,
-    { query: { type: "string" } },
-    ["query"],
-  ),
-  tool(
-    "inspect_creator",
-    `One creator: followers, bio, whether a public email exists, usual views (median of recent posts), best recent post, posting pace, share of posts with the paid label. Costs ${CREATOR_USD}; a profile already read this run is not bought again. A creator outside a follower check is returned as ruled out and its posts are not bought.`,
-    { handle: { type: "string" }, checks: toolChecks },
-    ["handle"],
-  ),
-  tool("read_transcript", `What is said in one video, or 'no captions'. Costs ${TRANSCRIPT_USD}.`, { video }, ["video"]),
-  tool(
-    "inspect_video",
-    `A video model watches and listens to one video: timestamped observations and on-screen text, and separately a guess at why it worked. Costs about ${WATCH_USD}.`,
-    { video },
-    ["video"],
-  ),
-  FINISH_TOOL,
-];
+/**
+ * The research tools for the networks a question researches: with both, each tool that reads one network takes
+ * `platform`; with one, the tools read only it. Account search is TikTok's only.
+ */
+export function researchTools(allowed: ReadonlySet<Platform>): ToolSpec[] {
+  const on = PLATFORMS.filter((p) => allowed.has(p));
+  const both = on.length > 1;
+  const pick = both ? { platform: { type: "string", enum: on } } : {};
+  const needs = both ? ["platform"] : [];
+  const each = (cost: (p: Platform) => string): string => on.map((p) => (both ? `${cost(p)} on ${NAMES[p]}` : cost(p))).join(", ");
+  const networks = on.map((p) => (p === "instagram" ? "Instagram reels" : "TikTok videos")).join(" or ");
+  return [
+    tool(
+      "search_videos",
+      `One page of ${networks} for a phrase. Search the words creators write or say, or an app or brand name. Asking the same search again on the same network returns its next page. Costs ${each((p) => COSTS[p].search)}. Rows that already miss a views, recency or region check are left out. Rows carry no follower counts: inspect_creator reads them.${allowed.has("tiktok") ? " sort applies to TikTok only." : ""}`,
+      {
+        ...pick,
+        query: { type: "string" },
+        ...(allowed.has("tiktok") ? { sort: { type: "string", enum: [...SORTS] } } : {}),
+        days: { type: "integer", enum: [...DAYS], description: "Only videos posted in the last N days; 0 means any time." },
+        checks: toolChecks,
+      },
+      [...needs, "query"],
+    ),
+    ...(allowed.has("tiktok")
+      ? [
+          tool(
+            "search_accounts",
+            `One page of TikTok accounts for a phrase, each with its follower count, number of videos, whether it is verified, its bio and a country hint. Asking the same search again returns its next page. Costs ${ACCOUNTS_USD}. The rows are hints for choosing whom to inspect, not evidence: a creator is listed only after inspect_creator and a video of theirs.`,
+            { query: { type: "string" } },
+            ["query"],
+          ),
+        ]
+      : []),
+    tool(
+      "inspect_creator",
+      `One creator: followers, bio, whether a public email exists, usual views (median of recent posts), best recent post, posting pace, share of posts with the paid label. Costs ${each((p) => COSTS[p].creator)}; a profile already read this run is not bought again. A creator outside a follower check is returned as ruled out and its posts are not bought.`,
+      { ...pick, handle: { type: "string" }, checks: toolChecks },
+      [...needs, "handle"],
+    ),
+    tool("read_transcript", `What is said in one video, or 'no captions'. Costs ${each((p) => COSTS[p].transcript)}.`, { video }, ["video"]),
+    tool(
+      "inspect_video",
+      `A video model watches and listens to one video: timestamped observations and on-screen text, and separately a guess at why it worked. Costs about ${each((p) => COSTS[p].watch)}, plus the watch itself.`,
+      { video },
+      ["video"],
+    ),
+    FINISH_TOOL,
+  ];
+}
+
+/** The research tools when both networks are researched. */
+export const RESEARCH_TOOLS: ToolSpec[] = researchTools(new Set(PLATFORMS));

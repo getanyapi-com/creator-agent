@@ -1,4 +1,5 @@
 import { LOOK_UP } from "../finish/lookUp.ts";
+import { instagramReelId, videoPlatform, type Platform } from "../platform.ts";
 import { MAX_TURNS } from "../prompt.ts";
 import type { Intake } from "../intake/intake.ts";
 import type { ClosingCall, RunOutput, TraceToolCall, TraceTurn } from "../trace.ts";
@@ -16,15 +17,18 @@ export type QueryCleaner = (query: string) => string | null;
 /** The author of a stored video, by id. */
 export type AuthorOf = (videoId: string) => string | null;
 
-const HANDLE = /^[a-z0-9._]{2,24}$/;
+const HANDLE = /^[a-z0-9._]{1,30}$/;
 const VIDEO_URL_AUTHOR = /tiktok\.com\/@([A-Za-z0-9._]{2,24})\/video\/(\d+)/;
+const REEL_URL = /instagram\.com\/(?:reel|reels|p)\/([A-Za-z0-9_-]{4,40})/;
 const MODEL_ID = /^[a-z0-9][a-z0-9.-]{0,63}$/;
 
 export const NOT_RUN = "Not run: it would pass the limit";
+export const ALLOWANCE_REACHED = "Not run: Instagram allowance reached";
 
-type Outcome = "ok" | "refused" | "too_long" | "failed";
+type Outcome = "ok" | "refused" | "allowance" | "too_long" | "failed";
 
 function outcomeOf(result: Record<string, unknown>): Outcome {
+  if (result.platform_refused === "instagram") return "allowance";
   if (result.refused === true) return "refused";
   if (result.too_long === true) return "too_long";
   return typeof result.error === "string" ? "failed" : "ok";
@@ -44,12 +48,22 @@ function creator(handle: unknown): string {
   return HANDLE.test(h) ? `@${h}` : "a creator";
 }
 
-/** The creator of the video a transcript or watch call named, from the stored video or its link. */
-function videoCreator(video: unknown, authorOf: AuthorOf): string {
+/** The video a transcript or watch call named, "a video" or "a reel", by its creator, from the stored video or its link. */
+function namedVideo(video: unknown, authorOf: AuthorOf): string {
   const raw = typeof video === "string" ? video.trim() : "";
   const fromUrl = VIDEO_URL_AUTHOR.exec(raw);
-  if (fromUrl?.[1]) return creator(fromUrl[1]);
-  return /^\d+$/.test(raw) ? creator(authorOf(raw)) : "a creator";
+  if (fromUrl?.[1]) return `a video by ${creator(fromUrl[1])}`;
+  const reel = REEL_URL.exec(raw)?.[1];
+  const id = reel ? instagramReelId(reel) : raw;
+  const known = /^\d+$/.test(id) || id.startsWith("reel:") ? creator(authorOf(id)) : "a creator";
+  return `${videoPlatform(id) === "instagram" ? "a reel" : "a video"} by ${known}`;
+}
+
+const NETWORK_NAMES: Record<Platform, string> = { tiktok: "TikTok", instagram: "Instagram Reels" };
+
+/** The network a search or inspection read: named in its arguments or its result; a step saved before Instagram read TikTok. */
+function platformOf(args: Record<string, unknown>, result: Record<string, unknown>): Platform {
+  return args.platform === "instagram" || result.platform === "instagram" ? "instagram" : "tiktok";
 }
 
 const count = (n: unknown, one: string, many: string): string | null =>
@@ -68,20 +82,23 @@ function wording(call: TraceToolCall, clean: QueryCleaner, authorOf: AuthorOf): 
   switch (call.name) {
     case "search_videos": {
       const q = typeof args.query === "string" ? clean(args.query) : null;
-      return { kind: "search", label: q ? `Searched "${q}"` : "Searched TikTok", ok: count(r.new_videos, "new video", "new videos"), failed: "The search did not answer" };
+      const network = NETWORK_NAMES[platformOf(args, r)];
+      return { kind: "search", label: q ? `Searched ${network} for "${q}"` : `Searched ${network}`, ok: count(r.new_videos, "new video", "new videos"), failed: "The search did not answer" };
     }
     case "search_accounts": {
       const q = typeof args.query === "string" ? clean(args.query) : null;
       return { kind: "search", label: q ? `Searched accounts for "${q}"` : "Searched TikTok accounts", ok: count(r.found, "account", "accounts"), failed: "The search did not answer" };
     }
-    case "inspect_creator":
-      return { kind: "creator", label: `Looked at ${creator(args.handle)}`, ok: count(r.followers, "follower", "followers"), failed: "Profile not available" };
+    case "inspect_creator": {
+      const on = platformOf(args, r) === "instagram" ? "Instagram creator " : "";
+      return { kind: "creator", label: `Looked at ${on}${creator(args.handle)}`, ok: count(r.followers, "follower", "followers"), failed: "Profile not available" };
+    }
     case "read_transcript":
-      return { kind: "transcript", label: `Read the words of a video by ${videoCreator(args.video, authorOf)}`, ok: r.transcript === "no captions" ? "No captions" : null, failed: "No transcript" };
+      return { kind: "transcript", label: `Read the words of ${namedVideo(args.video, authorOf)}`, ok: r.transcript === "no captions" ? "No captions" : null, failed: "No transcript" };
     case "inspect_video": {
       const model = typeof r.watched_by === "string" && MODEL_ID.test(r.watched_by) ? r.watched_by : null;
       const ok = model ? `Watched by ${model}${r.second_watcher === true ? " after the first watcher failed" : ""}` : null;
-      return { kind: "watch", label: `Watched a video by ${videoCreator(args.video, authorOf)}`, ok, failed: "The video could not be watched" };
+      return { kind: "watch", label: `Watched ${namedVideo(args.video, authorOf)}`, ok, failed: "The video could not be watched" };
     }
     case LOOK_UP:
       return lookUpWording(r);
@@ -110,8 +127,9 @@ function lookUpWording(r: Record<string, unknown>): Wording {
 export function toolStep(call: TraceToolCall, clean: QueryCleaner, authorOf: AuthorOf): DisplayStep {
   const w = wording(call, clean, authorOf);
   const outcome = call.name === "finish" ? "ok" : outcomeOf(call.result);
-  const detail = outcome === "ok" ? w.ok : outcome === "refused" ? NOT_RUN : outcome === "too_long" ? "Too long to watch; its transcript can be read instead" : w.failed;
-  const named = /@([a-z0-9._]{2,24})$/.exec(w.label)?.[1] ?? null;
+  const details: Record<Outcome, string | null> = { ok: w.ok, refused: NOT_RUN, allowance: ALLOWANCE_REACHED, too_long: "Too long to watch; its transcript can be read instead", failed: w.failed };
+  const detail = details[outcome];
+  const named = /@([a-z0-9._]{1,30})$/.exec(w.label)?.[1] ?? null;
   return { kind: w.kind, label: w.label, detail, failed: outcome !== "ok", handle: named, atMs: call.startedMs, ms: call.ms, costUsd: call.costUsd };
 }
 

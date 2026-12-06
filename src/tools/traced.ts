@@ -1,6 +1,7 @@
 import type { DataClient } from "../anyapi.ts";
 import { meteredSpender, type Spender } from "../budget.ts";
 import type { EvidenceStore } from "../evidence.ts";
+import { creatorRef } from "../finish/evidenceRef.ts";
 import type { TraceToolCall } from "../trace.ts";
 import type { ToolContext, ToolResult } from "./context.ts";
 import { runResearchTool } from "./dispatch.ts";
@@ -16,12 +17,13 @@ export function recordingStore(store: EvidenceStore, fetched: Set<string>): Evid
     getVideo: (id) => store.getVideo(id),
     putCreator: (row) => {
       store.putCreator(row);
-      const stored = store.getCreator(row.handle);
-      if (stored) fetched.add(`@${stored.handle}`);
+      const platform = row.platform ?? "tiktok";
+      const stored = store.getCreator(row.handle, platform);
+      if (stored) fetched.add(creatorRef(platform, stored.handle));
     },
-    getCreator: (handle) => store.getCreator(handle),
+    getCreator: (handle, platform) => store.getCreator(handle, platform),
     putCountry: (row) => store.putCountry(row),
-    getCountry: (handle) => store.getCountry(handle),
+    getCountry: (handle, platform) => store.getCountry(handle, platform),
     putTranscript: (row) => {
       store.putTranscript(row);
       fetched.add(`t:${row.videoId}`);
@@ -32,7 +34,7 @@ export function recordingStore(store: EvidenceStore, fetched: Set<string>): Evid
       fetched.add(`w:${row.videoId}`);
     },
     getWatch: (videoId) => store.getWatch(videoId),
-    videosBy: (handle) => store.videosBy(handle),
+    videosBy: (handle, platform) => store.videosBy(handle, platform),
     snapshot: () => store.snapshot(),
   };
 }

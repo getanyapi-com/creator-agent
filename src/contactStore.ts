@@ -29,7 +29,7 @@ export function onProfile(c: StoredContact): boolean {
  * A creator's key in the record: the bare handle on TikTok, as every run saved before Instagram has it, and
  * "instagram:<handle>" on Instagram. A TikTok handle never holds ":", so the two never collide.
  */
-function contactKey(handle: string, platform: Platform): string {
+export function contactKey(handle: string, platform: Platform): string {
   return platform === "tiktok" ? normalizeHandle(handle) : creatorKey(platform, handle);
 }
 

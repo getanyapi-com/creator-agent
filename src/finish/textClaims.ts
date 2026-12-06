@@ -8,7 +8,7 @@ export interface TextRules {
   evidenceText: string;
 }
 
-const MENTION = /(?<![\w.@])@([A-Za-z0-9._]{2,24})/g;
+const MENTION = /(?<![\w.@])@([A-Za-z0-9._]{1,30})/g;
 /** A word that holds a digit: a number ("12", "1.2M", "50%") or a name ("GPT-4o", "Gen2"). */
 const DIGIT_WORD = /(?<![\w@#])[A-Za-z0-9][A-Za-z0-9.,+%-]*/g;
 /** Number words that state a quantity; "one" is mostly a pronoun ("no one", "one of"), so it counts only as below. */

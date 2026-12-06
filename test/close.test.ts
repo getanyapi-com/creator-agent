@@ -28,8 +28,8 @@ function evidence(rows: Record<string, unknown>[], followers: Record<string, num
   return store;
 }
 
-const facts = (store: MemoryEvidenceStore, checks = NARROW, exact: string[] = []) => ({ store, checks, nowSec: NOW_SEC, exact: new Set(exact) });
-const nominee = (handle: string, proof: string) => ({ handle, proof_video_id: proof, evidence_id: null });
+const facts = (store: MemoryEvidenceStore, checks = NARROW, exact: string[] = []) => ({ store, checks, nowSec: NOW_SEC, exact: new Set(exact.map((h) => `tiktok:${h}`)) });
+const nominee = (handle: string, proof: string) => ({ handle, platform: "tiktok" as const, proof_video_id: proof, evidence_id: null });
 
 describe("admitting a close creator (exactly one of the question's limits missed, decided by the code)", () => {
   it("admits a creator who misses one limit and meets every other, with the code's label and the topic as a criterion", () => {
@@ -67,7 +67,7 @@ describe("admitting a close creator (exactly one of the question's limits missed
 
   it("never takes an exact creator, a proof video by someone else, or topic text that is not the creator's", () => {
     const store = evidence([searchRow("1", "big", 250_000), searchRow("2", "other", 250_000)], { big: 14_200, other: 20_000 });
-    const nominated = [nominee("big", "1"), nominee("other", "1"), { handle: "other", proof_video_id: "2", evidence_id: "1" }];
+    const nominated = [nominee("big", "1"), nominee("other", "1"), { handle: "other", platform: "tiktok" as const, proof_video_id: "2", evidence_id: "1" }];
     const { close, notes } = admitClose(facts(store, NARROW, ["big"]), nominated);
     expect(close).toEqual([]);
     expect(notes.map((n) => n.reason)).toEqual(["not shown as close: proof video 1 is by @big"]);
@@ -76,7 +76,7 @@ describe("admitting a close creator (exactly one of the question's limits missed
 
 describe("the missed limit's label, written by the code with the limit worded as the criteria line words it", () => {
   const store = evidence([{ ...searchRow("1", "ann", 61_000), createdUtc: NOW_SEC - 41 * DAY, region: "CA" }], { ann: 14_200 });
-  const label = (check: Check) => missLabel(check, decideCheck(store, "ann", "1", check, NOW_SEC));
+  const label = (check: Check) => missLabel(check, decideCheck(store, "ann", "tiktok", "1", check, NOW_SEC));
   it.each([
     [q("followers_at_most", 10_000), "14,200 followers, asked for at most 10,000 followers"],
     [q("followers_at_least", 20_000), "14,200 followers, asked for at least 20,000 followers"],

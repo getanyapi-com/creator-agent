@@ -1,6 +1,6 @@
-import type { Answer, DroppedClaim, Tier } from "./answer.ts";
-import type { AnyApiClient, DataClient } from "./anyapi.ts";
-import { Budget } from "./budget.ts";
+import type { Answer, DroppedClaim, NotFoundCreator, Tier } from "./answer.ts";
+import type { AnyApiClient, ClientOptions, DataClient } from "./anyapi.ts";
+import { Allowance, Budget } from "./budget.ts";
 import { closingHoldUsd } from "./closing.ts";
 import { limiter } from "./concurrency.ts";
 import { MemoryContactStore } from "./contactStore.ts";
@@ -9,17 +9,20 @@ import { runGate } from "./display/gate.ts";
 import { gateStep, unconfirmedStep } from "./display/steps.ts";
 import { MemoryEvidenceStore } from "./evidence.ts";
 import { evidenceIndex } from "./evidenceIndex.ts";
-import { budgetNote } from "./finish/budgetNote.ts";
+import { endpointPlatform } from "./endpoints.ts";
+import { budgetEndedSearch, budgetNote, cheapestCallUsd } from "./finish/budgetNote.ts";
 import { isEmptyAnswer, nothingConfirmed } from "./finish/empty.ts";
 import type { FinishArgs } from "./finish/parse.ts";
 import { renderAnswer } from "./finish/render.ts";
 import { NO_INTAKE, type Intake } from "./intake/intake.ts";
+import { detectQuestionPlatforms } from "./intake/platforms.ts";
 import { withQuestionChecks } from "./intake/merge.ts";
-import { TOOL_PARALLELISM } from "./limits.ts";
+import { FREE_IG_BUDGET_USD, TOOL_PARALLELISM } from "./limits.ts";
 import { validateFinish, type Validation } from "./finish/validate.ts";
 import type { ChatModel } from "./llm.ts";
 import type { ModelPrices } from "./modelCost.ts";
 import { cleanUserText } from "./modelText.ts";
+import { parseCreatorKey, PLATFORMS, type Platform } from "./platform.ts";
 import type { ToolContext, VideoModels, VideoSlot } from "./tools/context.ts";
 import { searchLeftOutByRegion } from "./tools/searchVideos.ts";
 import type { ClosingCall, RunOutput, TraceTurn } from "./trace.ts";
@@ -32,7 +35,8 @@ export const UNREADABLE_QUESTION = "(the question could not be read)";
 
 /** The services a run uses; tests pass fakes, the bench passes live clients. */
 export interface Services {
-  anyapi: (budget: Budget) => AnyApiClient;
+  /** The run's data client on its budget; `options` carries a free run's Instagram allowance. */
+  anyapi: (budget: Budget, options?: ClientOptions) => AnyApiClient;
   llm: ChatModel;
   agentModels: string[];
   videoModels: VideoModels;
@@ -64,7 +68,12 @@ export interface Session {
   verify: ClosingCall | null;
   /** The question's checks as the intake step read them (round 4, F1). */
   intake: Intake;
-  /** Handles whose profile a finish's lookup fetched, so a follower limit it shows broken is sent back. */
+  /**
+   * The networks the question names, read from it as asked: the cleaner takes "Instagram pottery" for a handle and
+   * removes it, so the cleaned question can lose the name. Only this choice is kept from the words as asked.
+   */
+  namedPlatforms: Platform[] | null;
+  /** Creators (`creatorKey`) whose profile a finish's lookup fetched, so a follower limit it shows broken is sent back. */
   lookedUp: Set<string>;
 }
 
@@ -74,7 +83,7 @@ export function budgetFor(tier: Tier): number {
 
 function readQuestion(raw: string): { question: string; readable: boolean } {
   try {
-    return { question: cleanUserText(raw).value, readable: true };
+    return { question: cleanUserText(raw, undefined, { keepReelLinks: true }).value, readable: true };
   } catch {
     return { question: UNREADABLE_QUESTION, readable: false };
   }
@@ -91,16 +100,27 @@ function closingHold(services: Services): number {
 
 /**
  * The question's data client with at most `TOOL_PARALLELISM` calls in flight, however many tools run
- * at once and however many calls each makes (a search reads profiles in parallel, round 4, D2).
+ * at once and however many calls each makes (a search reads profiles in parallel, round 4, D2). A call to a
+ * network the question does not research (`allowed`, read at each call) is refused before anything runs, and
+ * its endpoints are reported unavailable, whatever tool or lookup asks.
  */
-function limitedClient(client: AnyApiClient): DataClient {
+function limitedClient(client: AnyApiClient, allowed: () => ReadonlySet<Platform>): DataClient {
   const run = limiter(TOOL_PARALLELISM);
   return {
     calls: client.calls,
-    available: (endpoint) => client.available(endpoint),
+    available: (endpoint) => allowed().has(endpointPlatform(endpoint)) && client.available(endpoint),
     allowanceLeft: (platform) => client.allowanceLeft(platform),
-    run: (endpoint, input, spender) => run(() => client.run(endpoint, input, spender)),
+    run: (endpoint, input, spender) => {
+      const platform = endpointPlatform(endpoint);
+      if (!allowed().has(platform)) return Promise.resolve({ ok: false, refused: false, error: `${platform} is not part of this question` });
+      return run(() => client.run(endpoint, input, spender));
+    },
   };
+}
+
+/** A free run's Instagram share of its money (Kevin, 2026-12-06); a wallet run's networks share its budget freely. */
+function clientOptions(tier: Tier): ClientOptions {
+  return tier.kind === "free" ? { allowances: { instagram: new Allowance(FREE_IG_BUDGET_USD) } } : {};
 }
 
 /** Opens a run: the question is cleaned here, before it is sent to a model or stored, and the closing calls' money is held. */
@@ -108,7 +128,8 @@ export function openSession(rawQuestion: string, tier: Tier, services: Services,
   const budget = new Budget(budgetFor(tier));
   budget.holdForClosing(closingHold(services));
   const startedMs = services.clockMs();
-  return {
+  const client = services.anyapi(budget, clientOptions(tier));
+  const session: Session = {
     ...readQuestion(rawQuestion),
     tier,
     trace: [],
@@ -117,9 +138,10 @@ export function openSession(rawQuestion: string, tier: Tier, services: Services,
     onProgress,
     verify: null,
     intake: NO_INTAKE,
+    namedPlatforms: detectQuestionPlatforms(rawQuestion),
     lookedUp: new Set(),
     ctx: {
-      anyapi: limitedClient(services.anyapi(budget)),
+      anyapi: limitedClient(client, () => session.ctx.allowedPlatforms),
       llm: services.llm,
       budget,
       spend: budget,
@@ -136,8 +158,11 @@ export function openSession(rawQuestion: string, tier: Tier, services: Services,
       accountCursors: new Map(),
       shownVideos: new Set(),
       questionChecks: null,
+      allowedPlatforms: new Set(PLATFORMS),
+      videoUrls: new Map(),
     },
   };
+  return session;
 }
 
 /** Milliseconds since the run began, by the services' clock. */
@@ -160,16 +185,41 @@ export function budgetStatus(session: Session, turnsLeft: number): Record<string
   };
 }
 
-/** Handles the agent asked to inspect and never got a profile for. */
-export function notFound(session: Session): string[] {
+/** Creators the agent asked to inspect and never got a profile for, each on its network. */
+export function notFound(session: Session): NotFoundCreator[] {
   const { lookedFor, store } = session.ctx;
-  return [...lookedFor].filter((h) => !store.getCreator(h)).sort();
+  return [...lookedFor]
+    .sort()
+    .map(parseCreatorKey)
+    .filter((c) => !store.getCreator(c.handle, c.platform));
 }
 
-/** Sets the question's checks for the run; the tools and every finish apply them from now on (round 4, F1). */
+/** The handles not found, as text rules and saved runs name them: a handle found on its other network is not one. */
+function notFoundHandles(session: Session): string[] {
+  const { store } = session.ctx;
+  return [...new Set(notFound(session).map((c) => c.handle))].filter((h) => !PLATFORMS.some((p) => store.getCreator(h, p)));
+}
+
+/** Sets the question's checks and networks for the run; the tools and every finish apply them from now on (round 4, F1). */
 export function fixQuestionChecks(session: Session, intake: Intake): void {
   session.intake = intake;
   session.ctx.questionChecks = intake.status === "read" ? intake.checks : null;
+  session.ctx.allowedPlatforms = new Set(intake.platforms);
+}
+
+/**
+ * Whether the money, not the evidence, ended the research: the question's budget, or, on a run whose every
+ * network has an allowance of its own (a free Instagram-only run), each allowance refusing a call or holding
+ * less than that network's cheapest one. An allowance spent while another network goes on ends nothing.
+ */
+export function researchEnded(session: Session): boolean {
+  const { anyapi, allowedPlatforms, budget } = session.ctx;
+  const refused = new Set(session.trace.flatMap((t) => t.toolCalls.map((c) => c.result.platform_refused)));
+  const spent = [...allowedPlatforms].every((p) => {
+    const left = anyapi.allowanceLeft(p);
+    return left !== null && (refused.has(p) || left < cheapestCallUsd(p));
+  });
+  return budgetEndedSearch(budget, spent);
 }
 
 /** A finish with the question's checks in force: it cannot omit, loosen or change them; its other checks are assumptions. */
@@ -180,13 +230,13 @@ export function withFixedChecks(session: Session, args: FinishArgs): FinishArgs 
 
 /** Checks a finish against the evidence, with the question's checks in force. */
 export function checkFinish(session: Session, args: FinishArgs): Validation {
-  return validateFinish(session.ctx.store, withFixedChecks(session, args), { nowSec: session.ctx.nowSec, notFound: notFound(session), wanted: session.intake.wanted, lookedUp: session.lookedUp });
+  return validateFinish(session.ctx.store, withFixedChecks(session, args), { nowSec: session.ctx.nowSec, notFound: notFoundHandles(session), wanted: session.intake.wanted, lookedUp: session.lookedUp });
 }
 
 function searchStats(session: Session): { searches: number; creatorsChecked: number } {
   const calls = session.ctx.anyapi.calls;
   return {
-    searches: calls.filter((c) => c.endpoint === "tiktok.search_keyword" || c.endpoint === "tiktok.search_users").length,
+    searches: calls.filter((c) => c.endpoint === "tiktok.search_keyword" || c.endpoint === "tiktok.search_users" || c.endpoint === "instagram.reels_search").length,
     creatorsChecked: session.ctx.store.snapshot().creators.length,
   };
 }
@@ -201,7 +251,7 @@ export async function closeSession(session: Session, args: FinishArgs, finishedB
     store,
     contacts,
     nowSec,
-    budgetNote: budgetNote(session.tier, budget, searchStats(session)),
+    budgetNote: budgetNote(session.tier, budget, searchStats(session), researchEnded(session)),
     notFound: notFound(session),
     finishedBy,
     dropped,

@@ -20,7 +20,7 @@ function store(video: Record<string, unknown>, followers: number) {
   return s;
 }
 
-const nominate = (s: MemoryEvidenceStore, check: Check) => admitClose({ store: s, checks: [check], nowSec: NOW_SEC, exact: new Set() }, [{ handle: "ann", proof_video_id: "1", evidence_id: null }]);
+const nominate = (s: MemoryEvidenceStore, check: Check) => admitClose({ store: s, checks: [check], nowSec: NOW_SEC, exact: new Set() }, [{ handle: "ann", platform: "tiktok", proof_video_id: "1", evidence_id: null }]);
 
 describe("the close bound: at most twice an upper limit, at least half a lower limit", () => {
   it.each([
@@ -48,7 +48,7 @@ describe("the close bound: at most twice an upper limit, at least half a lower l
 async function inspected(followers: number | null, checks: Check[]) {
   const s = new MemoryEvidenceStore();
   s.putCreator(kept(toCreatorRow({ handle: "ann", followers, bio: "student" }, "ann", new MemoryContactStore(), [])));
-  const ctx = { store: s, contacts: new MemoryContactStore(), nowSec: NOW_SEC, questionChecks: checks, lookedFor: new Set(), profileAttempts: new Map() } as unknown as ToolContext;
+  const ctx = { store: s, contacts: new MemoryContactStore(), nowSec: NOW_SEC, questionChecks: checks, lookedFor: new Set(), profileAttempts: new Map(), allowedPlatforms: new Set(["tiktok"]) } as unknown as ToolContext;
   return inspectCreator(ctx, { handle: "ann" });
 }
 
