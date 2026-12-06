@@ -95,6 +95,18 @@ export function toVideoRow(raw: Raw, foundBy: string | null, contacts: ContactSt
 }
 
 /**
+ * The profile link (`tiktok.profile`) is a contact, never evidence. An http(s) address is kept whole,
+ * never run through the cleaner, which would replace an email in its query with the placeholder; any
+ * other value (a mailto: link, an email) goes through the cleaner for the contacts it holds.
+ */
+function profileLink(raw: string, sink: (found: Contact[]) => void): void {
+  const v = raw.trim();
+  const url = /^https?:\/\//i.test(v) ? URL.parse(v) : null;
+  if (url) sink([{ kind: "link", value: v }]);
+  else cleanText(v, Infinity, sink);
+}
+
+/**
  * Turns a raw TikTok profile into evidence; the bio is cleaned and its contacts kept apart. Null when
  * the handle breaks TikTok's handle rules: the row is dropped at ingest.
  */
@@ -103,8 +115,7 @@ export function toCreatorRow(raw: Raw, handle: string, contacts: ContactStore, s
   if (h === null) return null;
   const sink = (found: Contact[]): void => contacts.add(h, found, "bio");
   const bio = cleanText(str(raw.bio), Infinity, sink);
-  // The profile link (`tiktok.profile`) is a contact, never evidence; the cleaner reads any http(s) address in it as a link.
-  cleanText(str(raw.externalUrl), Infinity, (found) => contacts.add(h, found, "profile_link"));
+  profileLink(str(raw.externalUrl), (found) => contacts.add(h, found, "profile_link"));
   return {
     handle: h,
     followers: followers(raw.followers),

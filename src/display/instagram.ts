@@ -5,7 +5,7 @@
  */
 
 /** Instagram's username rules: letters, digits, dots and underscores, at most 30, no dot at either end. */
-const USERNAME = /^[a-z0-9](?:[a-z0-9._]{0,28}[a-z0-9_])?$/;
+const USERNAME = /^[a-z0-9_](?:[a-z0-9._]{0,28}[a-z0-9_])?$/;
 
 /** Words that follow a network's name in a bio and are not a handle there. */
 const NOT_HANDLES = new Set(["gram", "reels", "stories", "bio", "link", "dm", "page", "account", "is", "in", "on", "for", "and", "the", "my"]);

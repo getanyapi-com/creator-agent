@@ -1,3 +1,5 @@
+import { LINK_IN_BIO_HOSTS } from "./linkHosts.ts";
+
 export type ContactKind = "email" | "phone" | "messenger" | "link";
 
 export interface Contact {
@@ -40,15 +42,25 @@ const MAIL_HOSTS = "gmail|googlemail|yahoo|hotmail|outlook|icloud|protonmail|pro
 const NETWORKS =
   "instagram|insta|ig|snapchat|snap|telegram|tg|whats\\s?app|wechat|discord|kik|viber|facebook|fb|twitter|youtube|yt|linkedin|kakao(?:talk)?|onlyfans|fansly|patreon|twitch|pinterest|tumblr|bluesky|bsky|reddit|substack|cash\\s?app|venmo|paypal";
 const NETWORKS_COLON_ONLY = "x|sc|wa|line|signal|threads|kick";
-/** Networks whose name followed by a bare word is read as a handle there ("Instagram ambercreates"); "snap" is too common a word. */
+/**
+ * Networks whose name followed by a bare word is read as a handle there ("Instagram ambercreates"); "snap" is too common a word.
+ * A name glued to a dot and a word is a domain ("instagram.com"), left for the link patterns.
+ */
 const NETWORKS_BARE = "instagram|insta|ig|snapchat|telegram|whats\\s?app|wechat|discord|kik|viber|facebook|fb|twitter|youtube|yt|linkedin|onlyfans|fansly|patreon|twitch|pinterest|tumblr|bluesky|bsky|reddit|substack";
 /** Words that ordinarily follow a network's name, so they are not read as a handle on it. */
 const AFTER_NETWORK =
   "reels?|stories|story|lives?|posts?|pages?|accounts?|links?|bio|shorts?|channels?|feeds?|dms?|users?|threads?|clips?|photos?|pics?|pictures?|videos?|content|ads?|marketing|growth|creators?|influencers?|algorithm|tips?|trends?|trending|famous|style|filters?|followers?|views?|likes?|comments?|premium|music|business|profile|handle|name|username|data|app|apps|ai|and|or|vs|but|so|if|is|are|was|were|has|have|had|can|will|would|should|could|not|no|yes|just|more|less|now|then|than|too|also|only|for|to|the|an?|my|our|your|their|his|her|its?|this|that|these|those|they|we|you|me|us|in|on|at|with|from|of|by|as|tiktok|people|because|cause|removed";
 /** Endings a domain written with a spaced dot is read with ("studio . com"); the short ones that are also words are left out. */
 const SPACED_TLDS = "com|net|org|io|edu|info|biz|app|xyz|uk|ca|de|fr";
-const HANDLE = String.raw`@?[A-Za-z0-9._]{2,30}`;
-const BARE_HANDLE = String.raw`[A-Za-z0-9._]{3,30}`;
+/**
+ * A handle written after a network's name is never the start of a web address: not followed by a
+ * path ("IG: example.com/shop" is removed whole as a link) and not a domain on a common ending or a
+ * link-in-bio host ("IG: linktr.ee"). Read here, before bare domains, "IG: amber.pots" keeps its network.
+ * A run is bounded by a domain's length, as every run here is (see LOCAL).
+ */
+const NOT_ADDRESS = String.raw`(?![A-Za-z0-9._]{0,253}\/)(?!(?:[A-Za-z0-9._]{0,253}\.(?:${TLD_WORDS})|${LINK_IN_BIO_HOSTS.map((h) => h.replace(/\./g, "\\.")).join("|")})(?![\w.]))`;
+const HANDLE = String.raw`@?${NOT_ADDRESS}[A-Za-z0-9._]{2,30}`;
+const BARE_HANDLE = String.raw`${NOT_ADDRESS}[A-Za-z0-9._]{3,30}`;
 /**
  * A separator between phone digits: space, brackets, slash, any dash (the Unicode dash punctuation
  * class and minus), and the dots people use in its place: full stop, middle dot, bullet, hyphenation
@@ -85,15 +97,15 @@ const PATTERNS: Pattern[] = [
   { kind: "link", re: /(?<![@\w.])(?:https?:\/\/|www\.)[^\s<>"'`]+/gi },
   { kind: "link", re: new RegExp(String.raw`(?<![@\w.])${LABEL}${DOT_WORD}(?:${TLD_WORDS})\b`, "gi") },
   { kind: "link", re: new RegExp(String.raw`(?<![@\w.])${LABEL}(?:\s+\.\s*|\s*\.\s+)(?:${SPACED_TLDS})\b`, "gi") },
-  { kind: "link", re: new RegExp(String.raw`(?<![@\w.])(?:${LABEL}\.){1,127}${TLD}(?![\w-])(?:\/[^\s<>"'\`]*)?`, "gi") },
   { kind: "messenger", re: new RegExp(String.raw`\b(?:${NETWORKS})\b\W{0,4}(?:\w+\s+){0,2}@[A-Za-z0-9._]{2,30}`, "gi") },
   { kind: "messenger", re: new RegExp(String.raw`\b(?:${NETWORKS}|${NETWORKS_COLON_ONLY})\b\s*[:=]\s*${HANDLE}`, "gi") },
   { kind: "messenger", re: new RegExp(String.raw`@[A-Za-z0-9._]{2,30}\s+(?:on|at|via|in)\s+(?:my\s+)?(?:${NETWORKS})\b`, "gi") },
   {
     kind: "messenger",
-    re: new RegExp(String.raw`\b(?:dm|message|msg|text|contact|reach|add|hmu)\s+(?:me\s+)?(?:at\s+)?@?[A-Za-z0-9._]{2,30}\s+(?:on|at|via|in)\s+(?:my\s+)?(?:${NETWORKS})\b`, "gi"),
+    re: new RegExp(String.raw`\b(?:dm|message|msg|text|contact|reach|add|hmu)\s+(?:me\s+)?(?:at\s+)?${HANDLE}\s+(?:on|at|via|in)\s+(?:my\s+)?(?:${NETWORKS})\b`, "gi"),
   },
-  { kind: "messenger", re: new RegExp(String.raw`\b(?:${NETWORKS_BARE})\b[^\p{L}\p{N}\n]{1,4}(?!(?:${AFTER_NETWORK})\b)${BARE_HANDLE}`, "giu") },
+  { kind: "messenger", re: new RegExp(String.raw`\b(?:${NETWORKS_BARE})\b(?!\.\w)[^\p{L}\p{N}\n]{1,4}(?!(?:${AFTER_NETWORK})\b)${BARE_HANDLE}`, "giu") },
+  { kind: "link", re: new RegExp(String.raw`(?<![@\w.])(?:${LABEL}\.){1,127}${TLD}(?![\w-])(?:\/[^\s<>"'\`]*)?`, "gi") },
   { kind: "phone", re: new RegExp(String.raw`(?<![\w+])(?:\+|00)?\d(?:${PHONE_SEP}{0,3}\d){6,14}(?!\w)`, "gu") },
 ];
 

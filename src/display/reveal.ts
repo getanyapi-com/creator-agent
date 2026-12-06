@@ -1,16 +1,11 @@
 import { isEmail, onProfile, type StoredContact } from "../contactStore.ts";
 import { normalizeHandle } from "../evidence.ts";
+import { LINK_IN_BIO_HOSTS } from "../linkHosts.ts";
 import type { RunOutput } from "../trace.ts";
 import { instagramFromLink, instagramFromMention, webUrl } from "./instagram.ts";
 import type { RevealedContact } from "./types.ts";
 
 const EMAIL = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/;
-
-/** Link-in-bio hosts a bio names without https:// or www. in front ("linktr.ee/ann"). */
-const LINK_IN_BIO_HOSTS = [
-  "linktr.ee", "beacons.ai", "stan.store", "shopmy.us", "shopltk.com", "bio.site", "linkin.bio", "carrd.co", "hoo.be",
-  "msha.ke", "komi.io", "lnk.bio", "allmylinks.com", "taplink.cc", "campsite.bio", "milkshake.app", "snipfeed.co", "solo.to",
-];
 
 /** An email as it was found ("ann (at) example dot com", "mailto:ann@example.com?subject=x"), written plainly. */
 export function readableEmail(found: string): string {
