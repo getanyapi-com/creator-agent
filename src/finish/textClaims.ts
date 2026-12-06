@@ -1,5 +1,5 @@
 import { foldDigits } from "../contacts.ts";
-import { normalizeHandle } from "../evidence.ts";
+import { normalizeHandle } from "../platform.ts";
 
 /** What free text the model wrote may mention: creators in evidence, and product names from evidence. */
 export interface TextRules {

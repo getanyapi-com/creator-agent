@@ -1,5 +1,5 @@
 import { isEmail, onProfile, type StoredContact } from "../contactStore.ts";
-import { normalizeHandle } from "../evidence.ts";
+import { normalizeHandle } from "../platform.ts";
 import { LINK_IN_BIO_HOSTS } from "../linkHosts.ts";
 import type { RunOutput } from "../trace.ts";
 import { instagramFromLink, instagramFromMention, webUrl } from "./instagram.ts";

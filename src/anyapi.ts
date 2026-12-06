@@ -1,6 +1,7 @@
-import type { Budget, Spender } from "./budget.ts";
-import { ANYAPI_BASE_URL, ENDPOINTS, type Endpoint } from "./endpoints.ts";
+import type { Allowance, Budget, Spender } from "./budget.ts";
+import { ANYAPI_BASE_URL, ENDPOINTS, endpointPlatform, type Endpoint } from "./endpoints.ts";
 import { cleanUserText } from "./modelText.ts";
+import type { Platform } from "./platform.ts";
 import type { PriceTable } from "./prices.ts";
 import { provenNotRun } from "./refusal.ts";
 
@@ -8,7 +9,13 @@ export type FetchFn = typeof fetch;
 
 export type RunResult =
   | { ok: true; data: Record<string, unknown> | null; costUsd: number; sourceId: string | null }
-  | { ok: false; refused: boolean; error: string };
+  | {
+      ok: false;
+      refused: boolean;
+      error: string;
+      /** Set when only this network's allowance refused the call; the question's budget was not touched. */
+      platformRefused?: Platform;
+    };
 
 export interface CallLog {
   endpoint: Endpoint;
@@ -24,6 +31,8 @@ export interface DataClient {
   readonly calls: CallLog[];
   /** False when an optional endpoint's source or price is not published this run, so a call to it would be refused. */
   available(endpoint: Endpoint): boolean;
+  /** What is left of a network's allowance; null when the network has none (a wallet run). */
+  allowanceLeft(platform: Platform): number | null;
   run(endpoint: Endpoint, input: Record<string, unknown>, spender?: Spender): Promise<RunResult>;
 }
 
@@ -38,6 +47,13 @@ export const timedFetch: FetchFn = (input, init) => {
   const timeout = AbortSignal.timeout(CALL_TIMEOUT_MS);
   return fetch(input, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout });
 };
+
+export interface ClientOptions {
+  /** A share of the question's data money per network; a network without one spends from the budget alone. */
+  allowances?: Partial<Record<Platform, Allowance>>;
+  /** The networks this question may read; a call to any other is refused before it is reserved. All when absent. */
+  allowedPlatforms?: ReadonlySet<Platform>;
+}
 
 /** What one call ended as, and what the budget should hold for it. */
 interface Outcome {
@@ -60,30 +76,50 @@ export class AnyApiClient implements DataClient {
   readonly #budget: Budget;
   readonly #prices: PriceTable;
   readonly #fetch: FetchFn;
+  readonly #allowances: Partial<Record<Platform, Allowance>>;
+  readonly #allowed: ReadonlySet<Platform> | null;
 
   /** `fetchFn` sends each call and owns its deadline; the default is `timedFetch`. */
-  constructor(key: string, budget: Budget, prices: PriceTable, fetchFn: FetchFn = timedFetch) {
+  constructor(key: string, budget: Budget, prices: PriceTable, fetchFn: FetchFn = timedFetch, options: ClientOptions = {}) {
     this.#key = key;
     this.#budget = budget;
     this.#prices = prices;
     this.#fetch = fetchFn;
+    this.#allowances = options.allowances ?? {};
+    this.#allowed = options.allowedPlatforms ?? null;
   }
 
   available(endpoint: Endpoint): boolean {
     return this.#prices[endpoint] !== null;
   }
 
-  /** Runs one call, reserved and settled through `spender` (the question's budget unless a step meters it). */
+  allowanceLeft(platform: Platform): number | null {
+    return this.#allowances[platform]?.leftUsd ?? null;
+  }
+
+  /**
+   * Runs one call, reserved and settled through `spender` (the question's budget unless a step meters it). A call
+   * on a network with an allowance is reserved there first: its refusal leaves the question's budget untouched,
+   * and the question's refusal releases the allowance's reservation.
+   */
   async run(endpoint: Endpoint, input: Record<string, unknown>, spender: Spender = this.#budget): Promise<RunResult> {
+    const platform = endpointPlatform(endpoint);
+    if (this.#allowed && !this.#allowed.has(platform)) return { ok: false, refused: false, error: `${platform} is not enabled for this question` };
     const priceUsd = this.#prices[endpoint];
     if (priceUsd === null) return { ok: false, refused: false, error: `${endpoint} is unavailable: its source or price is not published` };
+    const allowance = this.#allowances[platform];
+    if (allowance && !allowance.reserve(priceUsd)) {
+      return { ok: false, refused: true, platformRefused: platform, error: `budget: ${endpoint} costs $${priceUsd} and this question's ${platform} allowance is used up` };
+    }
     if (!spender.reserve(priceUsd)) {
+      allowance?.settle(priceUsd, 0);
       return { ok: false, refused: true, error: `budget: ${endpoint} costs $${priceUsd} and the limit is reached` };
     }
     const started = Date.now();
     const outcome = await this.#post(endpoint, { ...input, source: [ENDPOINTS[endpoint].source], allowFallbacks: false });
     const costUsd = trustedCost(outcome.billedUsd, priceUsd, outcome.notRun);
     spender.settle(priceUsd, costUsd);
+    allowance?.settle(priceUsd, costUsd);
     const { result } = outcome;
     this.calls.push({
       endpoint,

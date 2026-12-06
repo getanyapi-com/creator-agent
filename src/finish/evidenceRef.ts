@@ -1,4 +1,5 @@
-import { normalizeHandle, type EvidenceStore } from "../evidence.ts";
+import type { EvidenceStore } from "../evidence.ts";
+import { normalizeHandle } from "../platform.ts";
 import { captionText, watchText } from "./evidenceText.ts";
 
 export type EvidenceKind = "video" | "creator" | "transcript" | "watch";

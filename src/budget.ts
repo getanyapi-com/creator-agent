@@ -133,3 +133,45 @@ export function meteredSpender(base: Spender, onSpend: (usd: number) => void): S
     },
   };
 }
+
+/**
+ * A share of the question's data money kept for one network (a free run's Instagram calls): a call on that
+ * network is reserved here first, then on the question's budget, and settled on both at the same cost. Its
+ * refusal stops only that network's calls, never the question.
+ */
+export class Allowance {
+  readonly limitUsd: number;
+  #spentUsd = 0;
+  #refused = 0;
+
+  constructor(limitUsd: number) {
+    this.limitUsd = limitUsd;
+  }
+
+  get spentUsd(): number {
+    return this.#spentUsd;
+  }
+
+  get leftUsd(): number {
+    return this.limitUsd - this.#spentUsd;
+  }
+
+  get refusedCalls(): number {
+    return this.#refused;
+  }
+
+  /** Reserves a call at its price, or refuses it when it would pass this allowance. */
+  reserve(usd: number): boolean {
+    if (usd > this.leftUsd + 1e-12) {
+      this.#refused += 1;
+      return false;
+    }
+    this.#spentUsd += usd;
+    return true;
+  }
+
+  /** Replaces a reservation with what the call cost; zero releases it. */
+  settle(reservedUsd: number, billedUsd: number): void {
+    this.#spentUsd += billedUsd - reservedUsd;
+  }
+}

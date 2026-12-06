@@ -3,11 +3,9 @@
  * or a bio line naming Instagram ("IG: @ann.creates"). Strict, so an ordinary word after the
  * network's name is never taken for a handle.
  */
+import { isValidInstagramHandle } from "../platform.ts";
 
-/** Instagram's username rules: letters, digits, dots and underscores, at most 30, no dot at either end. */
-const USERNAME = /^[a-z0-9_](?:[a-z0-9._]{0,28}[a-z0-9_])?$/;
-
-/** Words that follow a network's name in a bio and are not a handle there. */
+/** Words that follow a network's name in a bio and are not a handle there; read only in a bio, never of a handle the code was given. */
 const NOT_HANDLES = new Set(["gram", "reels", "stories", "bio", "link", "dm", "page", "account", "is", "in", "on", "for", "and", "the", "my"]);
 
 /** instagram.com paths that are not a profile. */
@@ -28,7 +26,7 @@ const TRAILING = new RegExp(String.raw`(?:^|\s)@?([a-z0-9._]+)\s+(?:on|at|via|in
 /** A handle by Instagram's rules, lowercased and without its @; null when it breaks them or is a common word. */
 export function instagramHandle(raw: string): string | null {
   const h = raw.replace(/^@/, "").toLowerCase();
-  return USERNAME.test(h) && !h.includes("..") && !NOT_HANDLES.has(h) ? h : null;
+  return isValidInstagramHandle(h) && !NOT_HANDLES.has(h) ? h : null;
 }
 
 /** A web address as written ("instagram.com/ann", "www.x.com"), parsed with https assumed; null when it is not an http(s) address. */

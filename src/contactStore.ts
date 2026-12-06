@@ -1,5 +1,5 @@
 import type { Contact } from "./contacts.ts";
-import { normalizeHandle } from "./evidence.ts";
+import { creatorKey, normalizeHandle, type Platform } from "./platform.ts";
 
 /** Where a contact detail was found: the bio, the profile link, a caption or hashtag, a transcript, or the video itself. */
 export type ContactSource = "bio" | "profile_link" | "caption" | "transcript" | "video";
@@ -8,10 +8,10 @@ export interface StoredContact extends Contact {
   source: ContactSource;
 }
 
-/** Contact details found in TikTok text, kept apart from evidence and never shown to a model. */
+/** Contact details found in TikTok and Instagram text, kept apart from evidence and never shown to a model. */
 export interface ContactStore {
-  add(handle: string, contacts: Contact[], source: ContactSource): void;
-  hasEmail(handle: string): boolean;
+  add(handle: string, contacts: Contact[], source: ContactSource, platform?: Platform): void;
+  hasEmail(handle: string, platform?: Platform): boolean;
   count(): number;
   snapshot(): Record<string, StoredContact[]>;
 }
@@ -25,17 +25,25 @@ export function onProfile(c: StoredContact): boolean {
   return c.source === "bio" || c.source === "profile_link";
 }
 
+/**
+ * A creator's key in the record: the bare handle on TikTok, as every run saved before Instagram has it, and
+ * "instagram:<handle>" on Instagram. A TikTok handle never holds ":", so the two never collide.
+ */
+function contactKey(handle: string, platform: Platform): string {
+  return platform === "tiktok" ? normalizeHandle(handle) : creatorKey(platform, handle);
+}
+
 export class MemoryContactStore implements ContactStore {
   readonly #byCreator = new Map<string, StoredContact[]>();
 
-  add(handle: string, contacts: Contact[], source: ContactSource): void {
-    const key = normalizeHandle(handle);
+  add(handle: string, contacts: Contact[], source: ContactSource, platform: Platform = "tiktok"): void {
+    const key = contactKey(handle, platform);
     this.#byCreator.set(key, [...(this.#byCreator.get(key) ?? []), ...contacts.map((c) => ({ ...c, source }))]);
   }
 
   /** Whether the creator's bio or profile link holds an email. */
-  hasEmail(handle: string): boolean {
-    return (this.#byCreator.get(normalizeHandle(handle)) ?? []).some((c) => onProfile(c) && isEmail(c));
+  hasEmail(handle: string, platform: Platform = "tiktok"): boolean {
+    return (this.#byCreator.get(contactKey(handle, platform)) ?? []).some((c) => onProfile(c) && isEmail(c));
   }
 
   count(): number {

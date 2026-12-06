@@ -11,3 +11,9 @@ export const MODEL_MAX_TOKENS = 4000;
 
 /** The loop proof's per-call timeout (`loop.py`, 180 s). */
 export const MODEL_TIMEOUT_MS = 180_000;
+
+/**
+ * What a free run may spend on Instagram data, at published prices (Kevin, 2026-12-06): the agent spends it as
+ * it chooses, never a fixed number of searches or profiles. A wallet run has no limit per network.
+ */
+export const FREE_IG_BUDGET_USD = 0.02;

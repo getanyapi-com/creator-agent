@@ -1,5 +1,12 @@
-/** Evidence rows: what the code fetched, cleaned of contact details. Every claim must point at one. */
+import { creatorKey, normalizeHandle, type Platform } from "./platform.ts";
+
+/**
+ * Evidence rows: what the code fetched, cleaned of contact details. Every claim must point at one. A row
+ * without `platform` is TikTok's: runs saved before Instagram have none.
+ */
 export interface VideoRow {
+  platform?: Platform;
+  /** Digits on TikTok, "reel:<shortcode>" on Instagram, so the two never collide. */
   id: string;
   author: string;
   url: string;
@@ -16,29 +23,31 @@ export interface VideoRow {
   caption: string;
   hashtags: string[];
   foundBy: string[];
-  /** Cover image link on a TikTok media host, for the web app; expires within hours; never sent to a model. */
+  /** Cover image link on a TikTok or Instagram media host, for the web app; expires within hours; never sent to a model. */
   image: string | null;
 }
 
 export interface CreatorRow {
+  platform?: Platform;
   handle: string;
   followers: number | null;
   likes: number | null;
   videoCount: number | null;
   verified: boolean | null;
   bio: string;
-  /** Profile picture link on a TikTok media host, for the web app; expires within hours; never sent to a model. */
+  /** Profile picture link on a TikTok or Instagram media host, for the web app; expires within hours; never sent to a model. */
   avatarUrl: string | null;
   hasPublicEmail: boolean;
   sampledVideoIds: string[];
 }
 
 /**
- * Where a creator's account says they are based (`tiktok.profile_region`), as a two-letter country code. Kept
+ * Where a creator's account says they are based (`tiktok.profile_region`, `instagram.account_about`), as a two-letter country code. Kept
  * apart from the profile row, so a profile written before or after it never replaces it and a creator known
  * only by this is never taken for one whose profile was read.
  */
 export interface CountryRow {
+  platform?: Platform;
   handle: string;
   country: string;
 }
@@ -73,24 +82,23 @@ export interface EvidenceSnapshot {
   watches: WatchRow[];
 }
 
-/** Storage for evidence; the in-memory one below serializes to JSON, a database can replace it later. */
+/**
+ * Storage for evidence; the in-memory one below serializes to JSON, a database can replace it later. A creator
+ * is named by platform and handle, TikTok when the platform is left out.
+ */
 export interface EvidenceStore {
   putVideo(row: VideoRow): VideoRow;
   getVideo(id: string): VideoRow | undefined;
   putCreator(row: CreatorRow): void;
-  getCreator(handle: string): CreatorRow | undefined;
+  getCreator(handle: string, platform?: Platform): CreatorRow | undefined;
   putCountry(row: CountryRow): void;
-  getCountry(handle: string): CountryRow | undefined;
+  getCountry(handle: string, platform?: Platform): CountryRow | undefined;
   putTranscript(row: TranscriptRow): void;
   getTranscript(videoId: string): TranscriptRow | undefined;
   putWatch(row: WatchRow): void;
   getWatch(videoId: string): WatchRow | undefined;
-  videosBy(handle: string): VideoRow[];
+  videosBy(handle: string, platform?: Platform): VideoRow[];
   snapshot(): EvidenceSnapshot;
-}
-
-export function normalizeHandle(handle: string): string {
-  return handle.trim().replace(/^@/, "").toLowerCase();
 }
 
 export class MemoryEvidenceStore implements EvidenceStore {
@@ -113,20 +121,21 @@ export class MemoryEvidenceStore implements EvidenceStore {
   }
 
   putCreator(row: CreatorRow): void {
-    this.#creators.set(normalizeHandle(row.handle), { ...row, handle: normalizeHandle(row.handle) });
+    this.#creators.set(creatorKey(row.platform ?? "tiktok", row.handle), { ...row, handle: normalizeHandle(row.handle) });
   }
 
-  getCreator(handle: string): CreatorRow | undefined {
-    return this.#creators.get(normalizeHandle(handle));
+  getCreator(handle: string, platform: Platform = "tiktok"): CreatorRow | undefined {
+    return this.#creators.get(creatorKey(platform, handle));
   }
 
   putCountry(row: CountryRow): void {
     const handle = normalizeHandle(row.handle);
-    this.#countries.set(handle, { handle, country: row.country.toUpperCase() });
+    const stored = { handle, country: row.country.toUpperCase() };
+    this.#countries.set(creatorKey(row.platform ?? "tiktok", handle), row.platform ? { platform: row.platform, ...stored } : stored);
   }
 
-  getCountry(handle: string): CountryRow | undefined {
-    return this.#countries.get(normalizeHandle(handle));
+  getCountry(handle: string, platform: Platform = "tiktok"): CountryRow | undefined {
+    return this.#countries.get(creatorKey(platform, handle));
   }
 
   putTranscript(row: TranscriptRow): void {
@@ -145,9 +154,9 @@ export class MemoryEvidenceStore implements EvidenceStore {
     return this.#watches.get(videoId);
   }
 
-  videosBy(handle: string): VideoRow[] {
+  videosBy(handle: string, platform: Platform = "tiktok"): VideoRow[] {
     const h = normalizeHandle(handle);
-    return [...this.#videos.values()].filter((v) => v.author === h);
+    return [...this.#videos.values()].filter((v) => v.author === h && (v.platform ?? "tiktok") === platform);
   }
 
   snapshot(): EvidenceSnapshot {
@@ -160,6 +169,7 @@ export class MemoryEvidenceStore implements EvidenceStore {
     };
   }
 
+  /** A row saved without `platform` (every run before Instagram) is read as TikTok's. */
   static fromSnapshot(snapshot: EvidenceSnapshot): MemoryEvidenceStore {
     const store = new MemoryEvidenceStore();
     snapshot.videos.forEach((v) => store.putVideo(v));

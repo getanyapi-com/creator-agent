@@ -1,4 +1,4 @@
-import { stripContacts } from "./contacts.ts";
+import { stripContacts, type StripOptions } from "./contacts.ts";
 
 /** Text written by the user or a model, cleaned: contacts become [removed]; links to TikTok stay. */
 export interface Cleaned<T> {
@@ -8,8 +8,8 @@ export interface Cleaned<T> {
 }
 
 /** `handles`: the run's own handles, whose mentions stay ("@studio.ai" is a creator, not a domain). */
-export function cleanUserText(text: string, handles?: ReadonlySet<string>): Cleaned<string> {
-  const { clean, contacts } = stripContacts(text, "user", handles);
+export function cleanUserText(text: string, handles?: ReadonlySet<string>, options?: StripOptions): Cleaned<string> {
+  const { clean, contacts } = stripContacts(text, "user", handles, options);
   return { value: clean, removed: contacts.length };
 }
 

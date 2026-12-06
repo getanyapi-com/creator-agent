@@ -68,9 +68,11 @@ const BARE_HANDLE = String.raw`${NOT_ADDRESS}[A-Za-z0-9._]{3,30}`;
  */
 const PHONE_SEP = String.raw`[\s()./\p{Pd}\u2212\u00B7\u2022\u2027\u2219\u22C5\u30FB\uFF65]`;
 const TIKTOK_LINK = /https:\/\/(?:www\.|m\.)?tiktok\.com\/@[A-Za-z0-9._]{2,24}(?:\/video\/\d+)?(?![\w/.])/gi;
+/** A link to one Instagram reel or post, as people paste it; kept only where `keepReelLinks` asks. */
+const INSTAGRAM_REEL_LINK = /https:\/\/(?:www\.)?instagram\.com\/(?:reel|reels|p)\/[A-Za-z0-9_-]{4,40}\/?(?![\w/.-])/gi;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
-/** A TikTok mention: @ and a handle by TikTok's rules, not ending in a dot. */
-export const MENTION = /(?<![\w@/])@([A-Za-z0-9._]{1,23}[A-Za-z0-9_])(?![\w]|\.\w)/g;
+/** A TikTok or Instagram mention: @ and a handle of at most 30 characters (Instagram's limit), not ending in a dot. */
+export const MENTION = /(?<![\w@/])@([A-Za-z0-9._]{1,29}[A-Za-z0-9_])(?![\w]|\.\w)/g;
 const NO_HANDLES: ReadonlySet<string> = new Set();
 const DECIMAL = /^\d+\.\d+$/;
 
@@ -163,12 +165,25 @@ function notAPhone(match: string): boolean {
   return DATE.test(trimmed) || DECIMAL.test(trimmed);
 }
 
+export interface StripOptions {
+  /**
+   * Keeps links to an Instagram reel or post in user text. Only for the user's question and a tool's `video`
+   * argument: in scraped text (a bio, a caption, a transcript) an Instagram link is a contact detail.
+   */
+  keepReelLinks?: boolean;
+}
+
 /**
  * Removes every contact detail from a text and returns the cleaned text with what was removed.
  * TikTok text also loses every link and bare domain; text from the user or a model keeps only links
- * to a TikTok profile or video, which the code itself builds.
+ * to a TikTok profile or video, which the code itself builds, and Instagram reel links where `options` asks.
  */
-export function stripContacts(text: string, source: TextSource = "tiktok", known: ReadonlySet<string> = NO_HANDLES): { clean: string; contacts: Contact[] } {
+export function stripContacts(
+  text: string,
+  source: TextSource = "tiktok",
+  known: ReadonlySet<string> = NO_HANDLES,
+  options: StripOptions = {},
+): { clean: string; contacts: Contact[] } {
   let clean = normalizeText(text);
   const kept: string[] = [];
   const setAside = (found: string): string => {
@@ -177,6 +192,7 @@ export function stripContacts(text: string, source: TextSource = "tiktok", known
   };
   // TikTok links, and mentions of handles the run holds, are set aside under a private-use marker while the patterns run, then put back.
   if (source === "user") clean = clean.replace(TIKTOK_LINK, setAside);
+  if (source === "user" && options.keepReelLinks) clean = clean.replace(INSTAGRAM_REEL_LINK, setAside);
   if (known.size) clean = clean.replace(MENTION, (m, h: string) => (known.has(h.toLowerCase()) ? setAside(m) : m));
   const contacts: Contact[] = [];
   for (const { kind, re } of PATTERNS) {

@@ -39,7 +39,12 @@ export function recordingStore(store: EvidenceStore, fetched: Set<string>): Evid
 
 /** The data client as one tool call sees it: every call reserved and settled through that call's meter. */
 function meteredClient(client: DataClient, spend: Spender): DataClient {
-  return { calls: client.calls, available: (endpoint) => client.available(endpoint), run: (endpoint, input) => client.run(endpoint, input, spend) };
+  return {
+    calls: client.calls,
+    available: (endpoint) => client.available(endpoint),
+    allowanceLeft: (platform) => client.allowanceLeft(platform),
+    run: (endpoint, input) => client.run(endpoint, input, spend),
+  };
 }
 
 /**

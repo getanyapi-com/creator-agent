@@ -95,7 +95,12 @@ function closingHold(services: Services): number {
  */
 function limitedClient(client: AnyApiClient): DataClient {
   const run = limiter(TOOL_PARALLELISM);
-  return { calls: client.calls, available: (endpoint) => client.available(endpoint), run: (endpoint, input, spender) => run(() => client.run(endpoint, input, spender)) };
+  return {
+    calls: client.calls,
+    available: (endpoint) => client.available(endpoint),
+    allowanceLeft: (platform) => client.allowanceLeft(platform),
+    run: (endpoint, input, spender) => run(() => client.run(endpoint, input, spender)),
+  };
 }
 
 /** Opens a run: the question is cleaned here, before it is sent to a model or stored, and the closing calls' money is held. */
