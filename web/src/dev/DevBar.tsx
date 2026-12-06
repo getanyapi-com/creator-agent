@@ -1,6 +1,7 @@
 "use client";
 
-import { DEV_TOOLS, useViewState, type ViewPatch } from "./useViewState";
+import { DEV_TOOLS } from "./devTools";
+import { useViewState, type ViewPatch } from "./useViewState";
 
 interface Choice {
   label: string;
@@ -57,6 +58,9 @@ export function DevBar() {
             { label: "Asker", active: state.asker === true, patch: { as: "asker" } },
           ]}
         />
+        <a href="/brand/social.png" target="_blank" rel="noopener" className="text-dev-fg-muted underline underline-offset-2 hover:text-dev-fg">
+          Social preview
+        </a>
       </div>
     </div>
   );

@@ -1,9 +1,7 @@
-# creator agent
+# iwatchreels
 
-<!-- "creator agent" is a working title. This heading is the only place the README names the app. -->
-
-A research chat for finding TikTok creators, which you can self-host for free. You ask in plain
-words, for example "creators under 10,000 followers who make Claude Code tutorials", and it
+iwatchreels is a research chat for finding TikTok creators, which you can self-host for free. You ask
+in plain words, for example "creators under 10,000 followers who make Claude Code tutorials", and it
 searches TikTok, looks at the creators it finds, reads transcripts and watches videos where the
 caption is not enough, then answers with the creators that fit, a video of each that proves it,
 and the checks it applied. You watch each step and its cost as it happens.

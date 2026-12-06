@@ -2,9 +2,7 @@
 
 import { useSearchParams } from "next/navigation";
 import type { Tier } from "@/data/types";
-
-/** True in `next dev`, false in a production build, where the dev controls and URL overrides do not exist. */
-export const DEV_TOOLS = process.env.NODE_ENV !== "production";
+import { DEV_TOOLS } from "./devTools";
 
 export interface ViewState {
   /** A dev override of the tier shown; null for the account's own. */

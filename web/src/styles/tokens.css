@@ -38,6 +38,21 @@
   --dev-active: oklch(0.3 0.05 80);
   --dev-active-fg: oklch(0.97 0.04 95);
 
+  /* The mascot's eyes and the tile behind its face in the icons (src/brand/mascots/). The tab icon, app icon and
+     social preview are images drawn on the server, which reads these light values from this file
+     (src/brand/tokenColors.ts). */
+  --mark-sclera: oklch(1 0 0);
+  --mark-pupil: oklch(0.145 0 0);
+  --mark-tile: var(--accent);
+
+  /* Mascot "Potato", a couch potato watching reels (src/brand/mascots/). Skin and its outline stay a
+     potato in either theme; the phone is always dark and its screen glows light. */
+  --mascot-potato-skin: oklch(0.82 0.085 78);
+  --mascot-potato-line: oklch(0.36 0.06 55);
+  --mascot-potato-phone: oklch(0.2 0 0);
+  --mascot-potato-screen: oklch(0.9 0.07 245);
+  --mascot-potato-couch: var(--accent-line);
+
   --radius-control: 10px;
   --radius-card: 14px;
   --motion: 150ms;
@@ -61,6 +76,16 @@
   --contradicted: oklch(0.72 0.16 25);
   --danger: oklch(0.52 0.17 27);
   --danger-fg: oklch(1 0 0);
+
+  /* An eyeball stays white in the dark. */
+  --mark-sclera: oklch(0.97 0 0);
+  --mark-pupil: oklch(0.17 0 0);
+
+  --mascot-potato-skin: oklch(0.78 0.085 78);
+  --mascot-potato-line: oklch(0.32 0.05 55);
+  --mascot-potato-phone: oklch(0.14 0 0);
+  --mascot-potato-screen: oklch(0.86 0.08 245);
+  --mascot-potato-couch: oklch(0.36 0.06 268);
 
   --dev-bg: oklch(0.3 0.05 85);
   --dev-border: oklch(0.38 0.06 85);
