@@ -74,7 +74,7 @@ export const FINISH_TOOL = tool(
     close: {
       type: "array",
       description:
-        "Only when you have fewer good creators than the question asks for (or none, when it names no number): creators you already looked at who are on the question's topic but miss exactly one of its limits. The code checks the one miss and the topic, and shows them after the answer, apart from it. Never put a creator who fits here.",
+        "Only when you have fewer good creators than the question asks for (or none, when it names no number): creators you already looked at who are on the question's topic but miss exactly one of its limits, and not by too much: at most twice an upper limit (most followers, posted within days) and at least half a lower one (fewest followers, views). The code checks the one miss and the topic, and shows them after the answer, apart from it. Never put a creator who fits here.",
       items: {
         type: "object",
         properties: {

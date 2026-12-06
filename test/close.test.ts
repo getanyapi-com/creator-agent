@@ -94,24 +94,24 @@ describe("the close section's order: nearest to the limit it misses first, decid
     [["near", "mid", "far"]],
     [["far", "mid", "near"]],
     [["mid", "far", "near"]],
-  ])("followers over at most 10,000: 48,938, then 249,859, then 639,170, nominated as %o", (nominated) => {
-    const store = evidence([row("1", "near"), row("2", "mid"), row("3", "far")], { near: 48_938, mid: 249_859, far: 639_170 });
+  ])("followers over at most 10,000: 11,938, then 14,859, then 19,170, nominated as %o", (nominated) => {
+    const store = evidence([row("1", "near"), row("2", "mid"), row("3", "far")], { near: 11_938, mid: 14_859, far: 19_170 });
     const proof: Record<string, string> = { near: "1", mid: "2", far: "3" };
     expect(order(store, nominated.map((h) => [h, proof[h] ?? ""]))).toEqual(["near", "mid", "far"]);
   });
 
-  it("an at-least miss: 90,000 views comes before 20,000 against at least 100,000", () => {
-    const store = evidence([row("1", "low", { views: 20_000 }), row("2", "high", { views: 90_000 })], { low: 4_000, high: 4_000 });
+  it("an at-least miss: 90,000 views comes before 60,000 against at least 100,000", () => {
+    const store = evidence([row("1", "low", { views: 60_000 }), row("2", "high", { views: 90_000 })], { low: 4_000, high: 4_000 });
     expect(order(store, [["low", "1"], ["high", "2"]])).toEqual(["high", "low"]);
   });
 
-  it("a recency miss: posted 41 days ago comes before 90 days ago against the last 30 days", () => {
-    const store = evidence([row("1", "old", { createdUtc: NOW_SEC - 90 * DAY }), row("2", "recent", { createdUtc: NOW_SEC - 41 * DAY })], { old: 4_000, recent: 4_000 });
+  it("a recency miss: posted 41 days ago comes before 55 days ago against the last 30 days", () => {
+    const store = evidence([row("1", "old", { createdUtc: NOW_SEC - 55 * DAY }), row("2", "recent", { createdUtc: NOW_SEC - 41 * DAY })], { old: 4_000, recent: 4_000 });
     expect(order(store, [["old", "1"], ["recent", "2"]])).toEqual(["recent", "old"]);
   });
 
   it("a region miss, which has no distance, sorts after every miss that has one", () => {
-    const store = evidence([row("1", "abroad", { region: "CA" }), row("2", "far", {}), row("3", "few", { views: 1_000 })], { abroad: 4_000, far: 639_170, few: 4_000 });
+    const store = evidence([row("1", "abroad", { region: "CA" }), row("2", "far", {}), row("3", "few", { views: 60_000 })], { abroad: 4_000, far: 19_170, few: 4_000 });
     expect(order(store, [["abroad", "1"], ["far", "2"], ["few", "3"]])).toEqual(["few", "far", "abroad"]);
   });
 

@@ -2,6 +2,7 @@ import type { CreatorRow } from "../evidence.ts";
 import { listRows, toCreatorRow, toVideoRow } from "../ingest.ts";
 import { creatorFigures, daysAgo } from "../metrics.ts";
 import { checkLabel } from "../finish/checks.ts";
+import { withinCloseBound } from "../finish/close.ts";
 import { cleanText, wrapData } from "../untrusted.ts";
 import { handleArg, type Args } from "./args.ts";
 import { budgetError, type ToolContext, type ToolResult } from "./context.ts";
@@ -13,7 +14,7 @@ const CAPTION_CHARS = 120;
 
 /** What a ruled-out creator who misses only one of the question's limits may still be (close matches, 2026-11-22). */
 export const CLOSE_HINT =
-  "outside only this one of the question's limits: if a video of theirs you already saw is on the question's topic and meets its other limits, you may name them in finish's close list at no cost";
+  "outside only this one of the question's limits, and near enough to it (at most twice an upper limit, at least half a lower one): if a video of theirs you already saw is on the question's topic and meets its other limits, you may name them in finish's close list at no cost";
 
 type Profile = { ok: true; creator: CreatorRow } | { ok: false; result: ToolResult };
 
@@ -49,13 +50,15 @@ export async function inspectCreator(ctx: ToolContext, args: Args): Promise<Tool
   if (!profile.ok) return profile.result;
   const misses = followerMisses(profile.creator.followers, checks);
   if (misses.length) {
+    const asked = misses.filter((c) => c.from === "question");
+    const close = asked.length === 1 && asked[0] !== undefined && withinCloseBound(asked[0], profile.creator.followers);
     return {
       evidence_id: `@${profile.creator.handle}`,
       handle: profile.creator.handle,
       followers: profile.creator.followers,
       has_public_email: profile.creator.hasPublicEmail,
       ruled_out: `outside the follower checks (${misses.map(checkLabel).join("; ")}); its posts were not bought`,
-      ...(misses.filter((c) => c.from === "question").length === 1 ? { close_match: CLOSE_HINT } : {}),
+      ...(close ? { close_match: CLOSE_HINT } : {}),
     };
   }
   let creator = profile.creator;

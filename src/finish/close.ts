@@ -84,6 +84,23 @@ function missDistance(check: Check, decided: Decided): number | null {
   }
 }
 
+/**
+ * How far outside a limit a close creator may be (Kevin, 2026-12-05): at most twice an upper limit
+ * (followers, days since posted) and at least half a lower limit (followers, views). A region miss
+ * has no distance and is always near enough.
+ */
+export function withinCloseBound(check: Check, actual: number | null): boolean {
+  if (check.kind === "proof_region") return true;
+  if (actual === null) return false;
+  const v = Number(check.value);
+  return check.kind === "followers_at_most" || check.kind === "proof_posted_within_days" ? actual <= 2 * v : actual * 2 >= v;
+}
+
+/** The bound in words, for a refused nomination's note. */
+function boundWords(check: Check): string {
+  return check.kind === "followers_at_most" || check.kind === "proof_posted_within_days" ? "more than twice the limit" : "less than half the limit";
+}
+
 /** Nearest first; a miss with no distance after every miss with one. */
 function nearer(a: number | null, b: number | null): number {
   if (a === null || b === null) return a === b ? 0 : a === null ? 1 : -1;
@@ -121,13 +138,14 @@ function admit(f: CloseFacts, c: FinishClose): Admitted {
   const basedThere = asked.some((x) => x.d.basis === "home");
   if (misses.length === 0 && basedThere) return { ok: "meets", creator: { handle: c.handle, proof_video_id: c.proof_video_id, criteria } };
   if (misses.length !== 1 || !miss) return { ok: false, reason: `it misses ${misses.length} of the question's limits, not exactly one` };
+  if (!withinCloseBound(miss.check, Number(miss.d.actual))) return { ok: false, reason: `too far outside the limit: ${missLabel(miss.check, miss.d)}, ${boundWords(miss.check)}` };
   return { ok: true, creator: { handle: c.handle, proof_video_id: c.proof_video_id, evidence_id: evidenceId, criteria, missed: missLabel(miss.check, miss.d) }, distance: missDistance(miss.check, miss.d) };
 }
 
 /**
  * The close creators the code admits from the agent's nominations, nearest to the limit it misses
  * first and otherwise in the agent's order (see missDistance): each misses exactly one
- * of the question's limits and meets every other one with a decided value (an assumption is not a
+ * of the question's limits, within the close bound (see withinCloseBound), and meets every other one with a decided value (an assumption is not a
  * limit to be close to), has a proof video of its own, and cites text of its own for the topic. A
  * nominee whose home country shows it misses none is in `meets`, to be listed with the topic as its
  * claim, verified like any listed creator's. The rest are listed with why, for the private record
