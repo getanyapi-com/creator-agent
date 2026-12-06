@@ -25,8 +25,8 @@ test("a thread saved before home countries renders as before: no country beside 
   expect(saved.creators.every((c) => c.homeCountry === undefined)).toBe(true);
   const creator = firstCreator(saved);
   expect(creator.homeCountry).toBeNull();
-  expect(tile(creator)).toContain("followers</span>");
-  expect(tile(creator)).not.toMatch(/followers<\/span> <span class="whitespace-nowrap">· [A-Z][a-z]/);
+  expect(tile(creator)).toMatch(/ followers<\/p>/);
+  expect(tile(creator)).not.toMatch(/followers · /);
 });
 
 test("a creator's home country shows by name beside the follower count, on the tile and in the watch sidebar", () => {
@@ -37,4 +37,13 @@ test("a creator's home country shows by name beside the follower count, on the t
   expect(header(creator)).toContain("followers · Canada");
   expect(tile(firstCreator({ ...saved, creators: saved.creators.map((c, i) => (i === 0 ? { ...c, homeCountry: "GB" } : c)) }))).toContain("· UK");
   expect(header(firstCreator(saved))).not.toContain("· ");
+});
+
+// On a desktop tile "usually N views" wrapped onto a line of its own that began with the dot (2026-12-05).
+test("no line of the tile's figures starts with the dot: followers and country on one line, usual views on the next", () => {
+  const creator = firstCreator({ ...saved, creators: saved.creators.map((c, i) => (i === 0 ? { ...c, homeCountry: "AE" } : c)) });
+  const html = tile(creator);
+  expect(html).toMatch(/<p class="truncate" title="[\d,.K]+ followers · United Arab Emirates">[\d,.K]+ followers · United Arab Emirates<\/p>/);
+  expect(html).toMatch(/<p class="truncate">usually [\d.,K]+ views<\/p>/);
+  expect(html).not.toMatch(/>\s*·/);
 });

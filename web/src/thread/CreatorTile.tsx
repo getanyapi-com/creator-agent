@@ -25,6 +25,8 @@ const RING = "ring-2 ring-accent ring-offset-2 ring-offset-bg";
 export function CreatorTile({ creator, section, reveal, onReveal }: Props) {
   const proof = creator.proof;
   const summary = criteriaSummary(creator.criteria);
+  const followers = creator.followers === null ? "Followers unknown" : `${formatFollowers(creator.followers)} followers`;
+  const sizeLine = creator.homeCountry === null ? followers : `${followers} · ${formatCountry(creator.homeCountry)}`;
   const cover = (watching: boolean, playsHere: boolean) => (
     <Cover
       src={proof?.thumbnailUrl}
@@ -86,24 +88,13 @@ export function CreatorTile({ creator, section, reveal, onReveal }: Props) {
         </WatchCover>
       )}
       <div className="mt-2 space-y-1 px-0.5 text-small">
-        <p className="text-fg-muted">
-          <span className="whitespace-nowrap">
-            {creator.followers === null ? "Followers unknown" : `${formatFollowers(creator.followers)} followers`}
-          </span>
-          {creator.homeCountry !== null && (
-            <>
-              {" "}
-              <span className="whitespace-nowrap">· {formatCountry(creator.homeCountry)}</span>
-            </>
-          )}
-          {/* The space before the dot sits outside both pieces, so a narrow tile breaks the line there and nowhere else. */}
-          {creator.usualViews !== null && (
-            <>
-              {" "}
-              <span className="whitespace-nowrap">· usually {formatCount(creator.usualViews)} views</span>
-            </>
-          )}
-        </p>
+        {/* Followers and country share one line that never wraps, so no line starts with the dot (a long country is cut, whole on hover); usual views sit on their own line. */}
+        <div className="text-fg-muted">
+          <p className="truncate" title={sizeLine}>
+            {sizeLine}
+          </p>
+          {creator.usualViews !== null && <p className="truncate">usually {formatCount(creator.usualViews)} views</p>}
+        </div>
         <p>
           {summary.met}
           {summary.contradicted > 0 && <span className="text-contradicted"> · {summary.contradicted} contradicted</span>}
