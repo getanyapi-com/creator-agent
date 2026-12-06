@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
+import { viewerId } from "@/auth/session";
+import { walletState } from "@/auth/tier";
+import { WalletProvider } from "@/auth/WalletState";
 import { Header } from "@/components/Header";
 import { PRODUCT_NAME } from "@/lib/brand";
 
@@ -19,11 +22,12 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-/** Rendered on request like every other page: the header's account controls need the Clerk key the server reads at render time. */
+/** Rendered on request like every other page: the header's account and wallet controls read Clerk and wallet state at render time. */
 export default async function PrivacyRoute() {
   await connection();
+  const wallet = await walletState(await viewerId());
   return (
-    <>
+    <WalletProvider state={wallet}>
       <Suspense fallback={null}>
         <Header showNewQuestion />
       </Suspense>
@@ -73,6 +77,6 @@ export default async function PrivacyRoute() {
           </p>
         </Section>
       </main>
-    </>
+    </WalletProvider>
   );
 }
