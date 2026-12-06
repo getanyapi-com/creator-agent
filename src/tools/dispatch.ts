@@ -3,12 +3,14 @@ import type { ToolContext, ToolResult } from "./context.ts";
 import { inspectCreator } from "./inspectCreator.ts";
 import { inspectVideo } from "./inspectVideo.ts";
 import { readTranscript } from "./readTranscript.ts";
+import { searchAccounts } from "./searchAccounts.ts";
 import { searchVideos } from "./searchVideos.ts";
 
 type ToolFn = (ctx: ToolContext, args: Args) => Promise<ToolResult>;
 
 const TOOLS: Record<string, ToolFn> = {
   search_videos: searchVideos,
+  search_accounts: searchAccounts,
   inspect_creator: inspectCreator,
   read_transcript: readTranscript,
   inspect_video: inspectVideo,

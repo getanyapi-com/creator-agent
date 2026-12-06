@@ -61,6 +61,8 @@ export interface DisplayCreator {
   profileUrl: string;
   avatarUrl: string | null;
   followers: number | null;
+  /** Where the creator's account says they are based, a two-letter code; null when not known. Absent on runs saved before 2026-12-05. */
+  homeCountry?: string | null;
   usualViews: number | null;
   postsSampled: number;
   bestRecentViews: number | null;
@@ -112,6 +114,7 @@ export interface DisplayEvidence {
 
 export interface DisplaySection {
   kind: "best" | "group" | "pattern";
+  /** Empty for a pattern section without a heading of its own (its videos are shown untitled). */
   heading: string;
   /** One or two sentences; null when the code built the section or its reason was not shown by the evidence. */
   reason: string | null;
@@ -123,8 +126,11 @@ export interface DisplaySection {
 }
 
 export interface DisplayPattern {
+  /** The pattern as written, or its label; empty when it has no label of its own (its videos are shown untitled). */
   text: string;
   videoIds: string[];
+  /** The pattern's videos, with the same code-computed fields as any other video. Absent on runs saved before 2026-12-05. */
+  videos?: DisplayVideo[];
 }
 
 export type StepKind = "search" | "creator" | "transcript" | "watch" | "think" | "answer" | "check";

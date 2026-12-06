@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { AnyApiClient, trustedCost, type FetchFn } from "../src/anyapi.ts";
 import { Budget, meteredSpender } from "../src/budget.ts";
-import { ENDPOINTS } from "../src/endpoints.ts";
+import { ENDPOINTS, type Endpoint } from "../src/endpoints.ts";
 import { callModel } from "../src/modelCall.ts";
 import { readPublishedPrices, tablePrices } from "../src/prices.ts";
 import { fakeAnyApi } from "./fakes.ts";
@@ -147,19 +147,33 @@ describe("AnyApiClient", () => {
 });
 
 describe("readPublishedPrices", () => {
-  const catalog = (shift: number) => async (input: string | URL | Request) => {
-    const endpoint = String(input).split("/v1/apis/")[1] as keyof typeof ENDPOINTS;
-    const spec = ENDPOINTS[endpoint];
-    const lanes = [{ source: { id: spec.source }, pricing: { maxUsd: spec.priceUsd + shift } }];
-    return new Response(JSON.stringify({ lanes }), { status: 200 });
-  };
+  type Lane = { source: { id: string }; pricing: { maxUsd: number } };
+  const catalog =
+    (lanesFor: (endpoint: Endpoint) => Lane[], status = 200) =>
+    async (input: string | URL | Request) => {
+      const endpoint = String(input).split("/v1/apis/")[1] as Endpoint;
+      return new Response(JSON.stringify({ lanes: lanesFor(endpoint) }), { status });
+    };
+  const shifted = (shift: number) => (endpoint: Endpoint) => [{ source: { id: ENDPOINTS[endpoint].source }, pricing: { maxUsd: ENDPOINTS[endpoint].priceUsd + shift } }];
 
-  it("returns the published prices when they match the table within rounding", async () => {
-    const prices = await readPublishedPrices("k", catalog(0.00004));
-    expect(prices["tiktok.profile"]).toBeCloseTo(ENDPOINTS["tiktok.profile"].priceUsd + 0.00004, 10);
+  it("returns the published price for each pinned source, lower or higher than the table", async () => {
+    const lower = await readPublishedPrices("k", catalog(shifted(-0.0001)));
+    expect(lower["tiktok.profile"]).toBeCloseTo(ENDPOINTS["tiktok.profile"].priceUsd - 0.0001, 10);
+    const higher = await readPublishedPrices("k", catalog(shifted(0.0002)));
+    expect(higher["tiktok.video_transcript"]).toBeCloseTo(ENDPOINTS["tiktok.video_transcript"].priceUsd + 0.0002, 10);
   });
 
-  it("fails loudly when a published price differs by more than rounding", async () => {
-    await expect(readPublishedPrices("k", catalog(0.0002))).rejects.toThrow(/differ from the table/);
+  it("reads the pinned source's price, not another lane's", async () => {
+    const lanes = (endpoint: Endpoint) => [{ source: { id: "anonymous-other" }, pricing: { maxUsd: 0.00001 } }, ...shifted(0)(endpoint)];
+    expect((await readPublishedPrices("k", catalog(lanes)))["tiktok.video"]).toBeCloseTo(ENDPOINTS["tiktok.video"].priceUsd, 10);
+  });
+
+  it("throws when a pinned source is not published", async () => {
+    const unpublished = (endpoint: Endpoint) => (endpoint === "tiktok.video" ? [] : shifted(0)(endpoint));
+    await expect(readPublishedPrices("k", catalog(unpublished))).rejects.toThrow(/tiktok\.video: source .* is not published/);
+  });
+
+  it("throws when the catalog does not answer", async () => {
+    await expect(readPublishedPrices("k", catalog(shifted(0), 503))).rejects.toThrow(/catalog answered HTTP 503/);
   });
 });

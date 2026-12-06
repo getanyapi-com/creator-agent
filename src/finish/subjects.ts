@@ -60,7 +60,7 @@ export function videoDigest(ctx: SubjectContext, v: VideoRow): Digest {
 }
 
 /**
- * One creator: the profile figures the code computed, the checks it applied, the bio, and their
+ * One creator: the profile figures the code computed, where the account says they are based, the checks it applied, the bio, and their
  * videos a reader would weigh: those given in full, the recent posts the usual views are the median
  * of, and those the searches found.
  */
@@ -68,10 +68,12 @@ export function creatorDigest(ctx: SubjectContext, handle: string): Digest {
   const c = ctx.store.getCreator(handle);
   const recent = new Set(c ? recentPosts(ctx.store, c).map((v) => v.id) : []);
   const videos = ctx.store.videosBy(handle).filter((v) => ctx.detailed.has(v.id) || recent.has(v.id) || v.foundBy.length > 0).map((v) => videoDigest(ctx, v));
-  if (!c) return { handle: `@${handle}`, profile_read: false, videos };
+  const home = ctx.store.getCountry(handle)?.country ?? null;
+  if (!c) return { handle: `@${handle}`, profile_read: false, home_country: home, videos };
   const f = creatorFigures(ctx.store, c);
   return {
     handle: `@${handle}`,
+    home_country: home,
     followers: c.followers,
     usual_views: f.usualViews,
     best_recent_views: f.best?.views ?? null,

@@ -35,6 +35,8 @@ export interface AnswerCreator {
   /** The profile picture link from TikTok's CDN; it expires within hours. Never sent to a model. */
   avatarUrl?: string;
   followers: number | null;
+  /** Where the creator's account says they are based, a two-letter code; null when not known. Absent on runs saved before 2026-12-05. */
+  homeCountry?: string | null;
   usualViews: number | null;
   postsSampled: number;
   bestRecentVideoId: string | null;

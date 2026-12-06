@@ -10,7 +10,7 @@ import { CALL_TIMEOUT_MS } from "../../src/anyapi.ts";
 import { DEAD_OWNER, seedRun } from "./seed";
 
 const host = "https://p16-sign.tiktokcdn-us.com";
-const display = { question: "Find creators", sections: [], creators: [], videos: [{ id: "111", imageUrl: `${host}/111.jpeg` }, { id: "222", imageUrl: `${host}/222.jpeg` }] };
+const display = { question: "Find creators", sections: [], creators: [], videos: [{ id: "111", imageUrl: `${host}/111.jpeg` }, { id: "222", imageUrl: `${host}/222.jpeg` }], patterns: [] };
 const jpeg = () => new Response("jpeg", { headers: { "content-type": "image/jpeg" } });
 const files = async (id: string) => (await db().select({ file: runMedia.file }).from(runMedia).where(eq(runMedia.runId, id))).map((row) => row.file).sort();
 

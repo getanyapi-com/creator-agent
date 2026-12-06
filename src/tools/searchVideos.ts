@@ -5,6 +5,7 @@ import { cleanText, wrapData } from "../untrusted.ts";
 import { daysArg, queryArg, sortArg, type Args } from "./args.ts";
 import { budgetError, type ToolContext, type ToolResult } from "./context.ts";
 import { rowMiss, toolChecks, type RowMiss } from "./toolChecks.ts";
+import type { TraceTurn } from "../trace.ts";
 
 /** Caption length shown to the model (spec: "cleaned caption (120 chars)"). */
 export const CAPTION_CHARS = 120;
@@ -25,6 +26,11 @@ export function videoForModel(v: VideoRow, nowSec: number): ToolResult {
 }
 
 type LeftOut = Record<RowMiss, number>;
+
+/** Whether a video search in this run left out a row for its region, which can hide a creator based in the asked country. */
+export function searchLeftOutByRegion(trace: TraceTurn[]): boolean {
+  return trace.some((t) => t.toolCalls.some((c) => c.name === "search_videos" && Number((c.result.left_out_by_checks as Partial<LeftOut> | undefined)?.region) > 0));
+}
 
 /**
  * The rows to show: those that miss no check a search row settles (views, recency, region), highest

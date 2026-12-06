@@ -82,7 +82,7 @@ describe("the missed limit's label, written by the code with the limit worded as
     [q("followers_at_least", 20_000), "14,200 followers, asked for at least 20,000 followers"],
     [q("proof_views_at_least", 100_000), "proof video 61,000 views, asked for proof video at least 100,000 views"],
     [q("proof_posted_within_days", 30), "proof video posted 41 days ago, asked for proof video posted in the last 30 days"],
-    [q("proof_region", "US"), "proof video region Canada, asked for proof video region United States"],
+    [q("proof_region", "US"), "proof video posted from Canada, asked for the United States"],
   ])("%o", (check, text) => expect(label(check)).toBe(text));
 });
 
@@ -203,7 +203,7 @@ describe("close creators in a run (rules 3 and 4, and the empty-answer rule)", (
     expect(firstFinish(out)).toEqual({ accepted: true });
     expect(out.answer.finishedBy).toBe("model");
     expect(display.close?.map((c) => c.handle)).toEqual(["big"]);
-    expect(display.answer).toEqual([]);
+    expect(display.answer).toEqual([{ label: "fact", text: "No creator met every limit the question set; 1 creator close to them is below." }]);
   });
 
   it("drops a close nomination that held a contact detail, notes it privately, and still accepts the finish with none of it shown", async () => {

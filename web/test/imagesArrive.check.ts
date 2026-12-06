@@ -11,6 +11,7 @@ const display = {
   sections: [],
   creators: [{ handle: "potter", avatarUrl: `${host}/potter.jpeg`, proofVideo: { id: "111", imageUrl: `${host}/111.jpeg` } }],
   videos: [],
+  patterns: [],
 };
 
 // The first user test (2026-11-22): a question finished while watched showed placeholder tiles until a reload, because the page

@@ -3,7 +3,14 @@ import { checkLabel } from "./finish/checks.ts";
 import type { Intake } from "./intake/intake.ts";
 import { formatUsd } from "./money.ts";
 
-export const MAX_TURNS = 8;
+/** The owner's choice of turn limit (2026-12-05 brief, item 1), up from eight. */
+export const MAX_TURNS = 16;
+
+/**
+ * The first turn that offers only finish: the last two, so a finish rejected on the first of them is
+ * sent back and the terminal turn is its retry. A model that answers in plain text there gets no retry.
+ */
+export const FINISH_ONLY_FROM = MAX_TURNS - 1;
 
 export function systemPrompt(nowSec: number): string {
   const today = new Date(nowSec * 1000).toISOString().slice(0, 10);
@@ -16,13 +23,14 @@ How you work:
 - Use the budget and the turns: while you have fewer good creators than the question asks for (up to ten when it names no number) and both remain, keep searching with new phrases and the app or brand names you saw in captions, and inspect more creators. Finishing early with budget left is a weak answer.
 - Every tool result ends with budget: what you have spent, what is left for tools, and how many turns are left. A refused call means the budget is used up: finish with what you have.
 - Search with phrases creators actually write or say, and with app or brand names you see in good results.
+- search_accounts finds accounts with their follower counts, which video search rows lack: use it when the question sets a follower limit, to pick creators of the right size to inspect. Its rows are hints, not evidence: inspect a creator and cite a video of theirs before listing them.
 
 What counts as a good answer:
 - The criteria come from the question. Apply a size band, a view threshold or a breakout rule only when the question asks for it, or when you state it in assumptions.
 - Each creator needs a proof video that you saw in a result, by that creator. Each criterion is supported, contradicted or unknown, with the evidence id whose text shows it: a video id (its caption), @handle (the bio of a creator you inspected), t:<video id> for a transcript, w:<video id> for a watched video.
 - The question's limits the code read are applied to every creator whatever you declare, and creators who miss one are left out, so pick creators who meet them. In finish's checks declare only limits you assume (from: assumption), never a value read off a creator; when the code could not read the question's limits, declare them too (from: question). Do not write these as criteria, and do not write a criterion about whether you inspected someone.
 - Cite only evidence you fetched: t:<id> after read_transcript on that video, w:<id> after inspect_video on it, @handle after inspect_creator. A content claim is re-read against the cited text, and becomes unknown if that text does not show it.
-- Unknown is an allowed and expected answer. Only the video's region is known, not where the creator lives. Only the paid label and bio words are known about sponsorship. Whether a creator already works with brands is usually unknown.
+- Unknown is an allowed and expected answer. A country limit means where the creator is based: the code decides it from the account's home country when the evidence gives one, and from the proof video's region otherwise; you do not judge it. Only the paid label and bio words are known about sponsorship. Whether a creator already works with brands is usually unknown.
 - Close matches: when you finish with fewer good creators than the question asks for, also list in finish's close field the creators you already looked at who are on its topic but miss exactly one of its limits (an inspect_creator result with close_match is one), each with a video of theirs you saw. Never search, inspect or read anything for a close match, and never put a creator who fits there: keep researching for creators who fit while budget and turns remain.
 - Return fewer creators rather than padding with weak matches. If the question is a poor fit for TikTok creators (an audience TikTok reaches poorly), say so in the first sentence of your answer and state your assumptions. If it is too vague to tell who fits (no product, audience or niche), return no creators and say what you need to know.
 - Write no digits and no number words (one to twenty, hundred, thousand, million, dozen, half) anywhere in finish text: not in the answer, criteria, notes, patterns, assumptions or limits. Say "under the follower limit you set", "far above their usual views", "this month", "a few". The code adds every figure from the evidence; a sentence with a number is deleted.
@@ -60,7 +68,7 @@ export function lastTurn(budgetEnded: boolean): string {
   const why = budgetEnded
     ? "the budget has no room for more research"
     : "the turn limit ends the research here, not the budget: money is left, so if you say why the research stopped, say the turns ran out";
-  return `This is your last turn: ${why}. Call finish now with what you have.`;
+  return `The research ends here: ${why}. Call finish now with what you have.`;
 }
 
 export const NUDGE = "Call tools, or call finish.";

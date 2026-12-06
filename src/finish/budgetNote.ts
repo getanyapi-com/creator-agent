@@ -8,7 +8,8 @@ export interface SearchStats {
   creatorsChecked: number;
 }
 
-const CHEAPEST_CALL_USD = Math.min(...Object.values(ENDPOINTS).map((e) => e.priceUsd));
+/** Over the endpoints a run cannot start without, so an optional one that is unavailable never counts. */
+const CHEAPEST_CALL_USD = Math.min(...Object.values(ENDPOINTS).filter((e) => !e.optional).map((e) => e.priceUsd));
 
 /** True when the limit, not the evidence, ended the search: a call was refused or none fits any more. */
 export function budgetEndedSearch(budget: Budget): boolean {

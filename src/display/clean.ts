@@ -1,4 +1,4 @@
-import { CONTACT_PLACEHOLDER, stripContacts } from "../contacts.ts";
+import { CONTACT_PLACEHOLDER, MENTION, stripContacts } from "../contacts.ts";
 import type { GateRecord, RunOutput } from "../trace.ts";
 
 /** Every handle the run holds: creators it read and authors of videos it saw. */
@@ -34,9 +34,25 @@ export function onceEach(handles: ReadonlySet<string>): (raw: string) => string 
 
 const escape = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** Replaces every span the scan found, wherever it occurs, longest first. */
-function removeSpans(text: string, spans: string[]): string {
-  return [...spans].sort((a, b) => b.length - a.length).reduce((t, span) => t.replace(new RegExp(escape(span), "gi"), CONTACT_PLACEHOLDER), text);
+const ONLY_PUNCTUATION = /^[\s\p{P}]*$/u;
+
+/**
+ * Replaces every span the scan found, wherever it occurs, longest first, except where it is one mention
+ * of a handle the run holds with only punctuation or spaces beside it: the scan once named "@handle"
+ * (and later "@handle,") of the answer's own creator and the answer read "[removed]" (a2,
+ * 2026-12-05). A span carrying anything else, such as an address beside the handle or a second
+ * mention ('"@amber"@studio.ai' is an email address), goes whole.
+ */
+function removeSpans(text: string, spans: string[], handles: ReadonlySet<string>): string {
+  return [...spans].sort((a, b) => b.length - a.length).reduce((t, span) => {
+    const mentions = [...t.matchAll(MENTION)].filter((m) => handles.has((m[1] ?? "").toLowerCase())).map((m) => [m.index, m.index + m[0].length] as const);
+    const onlyMention = (at: number, length: number): boolean => {
+      const inside = mentions.filter(([start, end]) => start < at + length && end > at);
+      const rest = inside.reduceRight((s, [start, end]) => s.slice(0, Math.max(0, start - at)) + s.slice(Math.max(0, end - at)), t.slice(at, at + length));
+      return inside.length === 1 && ONLY_PUNCTUATION.test(rest);
+    };
+    return t.replace(new RegExp(escape(span), "gi"), (match: string, at: number) => (onlyMention(at, match.length) ? match : CONTACT_PLACEHOLDER));
+  }, text);
 }
 
 /**
@@ -49,6 +65,6 @@ export function gateCleaner(gate: GateRecord, handles: ReadonlySet<string>): Cle
   return (kind, raw) => {
     const patterned = clean(raw);
     if (gate.path === "patterns") return kind === "caption" || kind === "excerpt" ? null : patterned;
-    return removeSpans(patterned, gate.removed);
+    return removeSpans(patterned, gate.removed, handles);
   };
 }

@@ -2,16 +2,17 @@ import type { DroppedClaim, Tier } from "./answer.ts";
 import { verifyFinish } from "./closing.ts";
 import { mapLimit } from "./concurrency.ts";
 import { intakeStep, toolStep, turnStep, verifyStep } from "./display/steps.ts";
-import { forcedFinish } from "./finish/forced.ts";
+import { forcedFinish, inspectedCreators } from "./finish/forced.ts";
+import { handlesToLookUp, lookUp, type Named } from "./finish/lookUp.ts";
 import { isEmptyFinish, parseFinish, type FinishArgs } from "./finish/parse.ts";
 import { readQuestionChecks } from "./intake/intake.ts";
 import { MODEL_MAX_TOKENS, MODEL_TIMEOUT_MS, TOOL_PARALLELISM } from "./limits.ts";
-import type { ChatMessage, ChatRequest, ToolCall } from "./llm.ts";
+import type { ChatMessage, ChatRequest } from "./llm.ts";
 import { callModel, type ChatResponse } from "./modelCall.ts";
 import { bytesBoundUsd, callBoundUsd, modelBoundUsd } from "./modelCost.ts";
 import { cleanUserText } from "./modelText.ts";
 import { budgetEndedSearch } from "./finish/budgetNote.ts";
-import { lastTurn, MAX_TURNS, NUDGE, progressNote, systemPrompt, userPrompt } from "./prompt.ts";
+import { FINISH_ONLY_FROM, lastTurn, MAX_TURNS, NUDGE, progressNote, systemPrompt, userPrompt } from "./prompt.ts";
 import { budgetStatus, checkFinish, closeSession, emit, fixQuestionChecks, openSession, sinceStart, type ProgressListener, type Services, type Session } from "./session.ts";
 import { canonicalCalls } from "./tools/canonical.ts";
 import { runTracedTool } from "./tools/traced.ts";
@@ -23,8 +24,11 @@ interface FinishState {
   dropped: DroppedClaim[];
   /** True once a finish has been sent back to the model; the next one is accepted with its failed claims removed. */
   rejectedOnce: boolean;
-  /** The claims that passed in the finish that was rejected; used if the model cannot finish again. */
-  fallback: { kept: FinishArgs; failures: DroppedClaim[] } | null;
+  /**
+   * The finish that was rejected, as the model gave it; its passing claims are used if the model cannot
+   * finish again or its retry lists fewer creators, checked again on the evidence as it then stands.
+   */
+  fallback: { parsed: FinishArgs; contactsRemoved: number } | null;
 }
 
 const CONTACT_IN_TEXT: DroppedClaim = {
@@ -64,15 +68,31 @@ export async function runAgent(question: string, tier: Tier, services: Services,
     }
     if (state.accepted) return await closeSession(session, state.accepted, "model", state.dropped);
     if (state.fallback) {
-      const verified = await verifyAccepted(session, state.fallback.kept);
+      const earlier = checkAgain(session, state.fallback);
+      const verified = await verifyAccepted(session, earlier.kept);
       if (session.verify) emit(session, verifyStep(session.verify));
-      return await closeSession(session, verified.kept, "model", [...state.fallback.failures, ...verified.notes]);
+      return await closeSession(session, verified.kept, "model", [...earlier.failures, ...verified.notes]);
     }
   } catch (err) {
     stopReason = STOPPED.failed;
     session.trace.push(failedTurn(session, session.trace.length + 1, cleanUserText(err instanceof Error ? err.message : String(err)).value));
   }
-  return closeSession(session, forcedFinish(session.ctx.store, stopReason, session.ctx.nowSec, session.ctx.questionChecks), "forced", []);
+  return closeSession(session, await forced(session, stopReason), "forced", []);
+}
+
+/**
+ * The code's own finish, its candidates looked up first, as an agent's finish is, so its limits are
+ * decided on the same facts. A lookup that throws leaves the candidates as they are: no failure escapes.
+ */
+async function forced(session: Session, reason: string): Promise<FinishArgs> {
+  const { store, nowSec, questionChecks } = session.ctx;
+  const candidates = inspectedCreators(store);
+  try {
+    await lookUpListed(session, candidates, session.trace.at(-1)?.toolCalls ?? []);
+  } catch {
+    // The forced finish is the run's last resort; it decides on what the evidence already holds.
+  }
+  return forcedFinish(store, reason, nowSec, questionChecks, candidates);
 }
 
 /** The intake step (round 4, F1): the question's checks, read before the first turn and fixed for the run. */
@@ -94,27 +114,28 @@ async function verifyAccepted(session: Session, args: FinishArgs): Promise<{ kep
 }
 
 /**
- * The last turn offers only finish at low reasoning effort: at full effort the finish call reasoned
- * until it ran out of tokens and wrote nothing (finish_reason length, q03, 2026-11-20).
+ * A finish-only turn offers only finish, required, at low reasoning effort: at full effort the finish
+ * call reasoned until it ran out of tokens and wrote nothing (finish_reason length, q03, 2026-11-20).
  */
-function requestFor(services: Services, messages: ChatMessage[], last: boolean): ChatRequest {
+function requestFor(services: Services, messages: ChatMessage[], finishOnly: boolean): ChatRequest {
   return {
     models: services.agentModels,
     messages,
-    tools: last ? [FINISH_TOOL] : RESEARCH_TOOLS,
+    tools: finishOnly ? [FINISH_TOOL] : RESEARCH_TOOLS,
     maxTokens: MODEL_MAX_TOKENS,
     timeoutMs: MODEL_TIMEOUT_MS,
-    ...(last ? { reasoningEffort: "low" as const } : {}),
+    ...(finishOnly ? { reasoningEffort: "low" as const, toolChoice: "required" as const } : {}),
   };
 }
 
 /** One model turn and its tools; returns why the run must stop, or null to go on. */
 async function runTurn(session: Session, messages: ChatMessage[], turn: number, state: FinishState): Promise<string | null> {
-  const last = turn === MAX_TURNS;
+  const finishOnly = turn >= FINISH_ONLY_FROM;
+  const terminal = turn === MAX_TURNS;
   const { budget } = session.ctx;
   const { modelPrices: prices, agentModels } = session.services;
-  if (last) messages.push({ role: "user", content: lastTurn(budgetEndedSearch(budget)) });
-  const request = requestFor(session.services, messages, last);
+  if (finishOnly) messages.push({ role: "user", content: lastTurn(budgetEndedSearch(budget)) });
+  const request = requestFor(session.services, messages, finishOnly);
   const startedMs = sinceStart(session);
   budget.setModelReserve(0);
   let res: ChatResponse;
@@ -148,8 +169,10 @@ async function runTurn(session: Session, messages: ChatMessage[], turn: number, 
     messages.push({ role: "tool", tool_call_id: research[i]?.id ?? "", content: JSON.stringify(result) });
   });
   for (const [i, call] of finishes.entries()) {
+    const parsed = i === finishes.length - 1 ? parseFinish(JSON.parse(call.function.arguments) as Record<string, unknown>) : null;
+    if (parsed) await lookUpListed(session, [...parsed.creators, ...parsed.closeNamed], traced);
     const at = sinceStart(session);
-    const result = i === finishes.length - 1 ? await handleFinish(session, call, removedIn.get(call.id) ?? 0, last, state) : { ignored: "only the last finish counts" };
+    const result = parsed ? await handleFinish(session, parsed, removedIn.get(call.id) ?? 0, terminal, state) : { ignored: "only the last finish counts" };
     const done: TraceToolCall = { name: "finish", args: call.function.arguments, result, startedMs: at, ms: sinceStart(session) - at, costUsd: 0, fetched: [] };
     traced.push(done);
     emit(session, toolStep(done, () => null, () => null));
@@ -165,22 +188,50 @@ async function runTurn(session: Session, messages: ChatMessage[], turn: number, 
   return null;
 }
 
-async function handleFinish(session: Session, call: ToolCall, contactsRemoved: number, noMoreTurns: boolean, state: FinishState): Promise<Record<string, unknown>> {
-  const parsed = parseFinish(JSON.parse(call.function.arguments) as Record<string, unknown>);
+/**
+ * Before a finish is checked, fetches the profile of each creator it lists or names as close that has
+ * none, and the home country of each never asked about, so its follower and country limits are
+ * decided on facts; the lookup is a step of its own, with its spend.
+ */
+async function lookUpListed(session: Session, named: Named[], traced: TraceToolCall[]): Promise<void> {
+  const want = handlesToLookUp(session.ctx, named);
+  if (want.profiles.length === 0 && want.countries.length === 0) return;
+  const done = await lookUp(session.ctx, want, sinceStart(session));
+  want.profiles.filter((h) => session.ctx.store.getCreator(h)).forEach((h) => session.lookedUp.add(h));
+  traced.push(done);
+  emit(session, toolStep(done, () => null, () => null));
+}
+
+/**
+ * A rejected finish checked again: its limits decided on the evidence as it stands now (a later search
+ * can change a video's region), with no new lookup; its failed claims removed and listed.
+ */
+function checkAgain(session: Session, fallback: NonNullable<FinishState["fallback"]>): { kept: FinishArgs; failures: DroppedClaim[] } {
+  const checked = checkFinish(session, fallback.parsed);
+  const failures = fallback.contactsRemoved > 0 ? [CONTACT_IN_TEXT, ...checked.failures] : checked.failures;
+  return { kept: checked.kept, failures: [...failures, ...checked.notes] };
+}
+
+async function handleFinish(session: Session, parsed: FinishArgs, contactsRemoved: number, noMoreTurns: boolean, state: FinishState): Promise<Record<string, unknown>> {
   const checked = checkFinish(session, parsed);
-  if (isEmptyFinish({ ...parsed, close: checked.kept.close })) {
+  // Validation can move a close nominee into creators, so both lists are judged as it kept them.
+  if (isEmptyFinish({ ...parsed, creators: checked.kept.creators, close: checked.kept.close })) {
     state.rejectedOnce = true;
     return { accepted: false, error: "the finish was empty: write the answer and call finish again" };
   }
   const failures = contactsRemoved > 0 ? [CONTACT_IN_TEXT, ...checked.failures] : checked.failures;
   if (failures.length > 0 && !state.rejectedOnce && !noMoreTurns) {
     state.rejectedOnce = true;
-    state.fallback = { kept: checked.kept, failures: [...failures, ...checked.notes] };
+    state.fallback = { parsed, contactsRemoved };
     return { accepted: false, failed_claims: failures, instruction: "Fix or remove these claims and call finish again." };
   }
-  const done = await verifyAccepted(session, checked.kept);
+  // A retry that lists fewer creators than the rejected finish's passing claims would leave the visitor with less (q04, 2026-12-05).
+  const again = state.fallback ? checkAgain(session, state.fallback) : null;
+  const earlier = again && checked.kept.creators.length < again.kept.creators.length ? again : null;
+  const done = await verifyAccepted(session, earlier?.kept ?? checked.kept);
   state.accepted = done.kept;
-  state.dropped = [...failures, ...checked.notes, ...done.notes];
+  state.dropped = earlier ? [...earlier.failures, ...done.notes] : [...failures, ...checked.notes, ...done.notes];
+  if (earlier) return { accepted: true, kept: "the claims that passed in the earlier finish, which listed more creators" };
   return failures.length ? { accepted: true, dropped_claims: failures } : { accepted: true };
 }
 

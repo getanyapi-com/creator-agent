@@ -34,7 +34,8 @@ export interface ChatRequest {
   maxTokens: number;
   timeoutMs: number;
   tools?: ToolSpec[];
-  toolChoice?: "auto" | { type: "function"; function: { name: string } };
+  /** "required" makes the model call a tool; the fallback agent model accepts it and may still answer in text (probe, 2026-12-05). */
+  toolChoice?: "auto" | "required" | { type: "function"; function: { name: string } };
   /** Asks the model for one JSON object (`response_format: json_object`). */
   json?: boolean;
   /** Caps how much a reasoning model thinks before it answers (`reasoning_effort`). */

@@ -2,6 +2,7 @@ import type { Answer, AnswerClose, AnswerCreator, AnswerVideo, DroppedClaim, Tie
 import type { ContactStore } from "../contactStore.ts";
 import type { EvidenceStore, VideoRow } from "../evidence.ts";
 import { breakoutRatio, creatorFigures, daysAgo } from "../metrics.ts";
+import { countrySentences } from "./countryNote.ts";
 import { criteriaLine } from "./criteriaLine.ts";
 import type { FinishArgs, FinishCreator } from "./parse.ts";
 import { settleSections } from "./sections.ts";
@@ -17,6 +18,8 @@ export interface RenderInput {
   notFound: string[];
   finishedBy: Answer["finishedBy"];
   dropped: DroppedClaim[];
+  /** Whether a search in this run left out a row for its region, so a creator based in the asked country may be missing. */
+  regionLeftOut: boolean;
 }
 
 export function answerVideo(v: VideoRow, nowSec: number, note: string | null): AnswerVideo {
@@ -43,6 +46,7 @@ function answerCreator(input: RenderInput, c: FinishCreator, proof: VideoRow): A
     profileUrl: `https://www.tiktok.com/@${c.handle}`,
     ...(creator?.avatarUrl ? { avatarUrl: creator.avatarUrl } : {}),
     followers: f?.followers ?? null,
+    homeCountry: input.store.getCountry(c.handle)?.country ?? null,
     usualViews: f?.usualViews ?? null,
     postsSampled: f?.postsSampled ?? 0,
     bestRecentVideoId: f?.best?.id ?? null,
@@ -74,6 +78,7 @@ export function renderAnswer(input: RenderInput): Answer {
     if (row) videos.push(answerVideo(row, nowSec, v.note || null));
   }
   const patterns = args.patterns.map((p) => ({ pattern: p.pattern, videoIds: p.video_ids.filter((id) => store.getVideo(id)) }));
+  const country = countrySentences(args, store, input.regionLeftOut);
   const shownVideoIds = new Set([...patterns.flatMap((p) => p.videoIds), ...videos.map((v) => v.id), ...creators.map((c) => c.proofVideo.id)]);
   return {
     question: input.question,
@@ -88,12 +93,12 @@ export function renderAnswer(input: RenderInput): Answer {
     patterns,
     sections: settleSections(args.sections, { handles: creators.map((c) => c.handle), videoIds: shownVideoIds }),
     assumptions: args.assumptions,
-    limitsNote: args.limits_note,
+    limitsNote: [args.limits_note, ...country].filter((t) => t.trim()).join(" "),
     notFound: input.notFound,
     budgetNote: input.budgetNote,
     finishedBy: input.finishedBy,
     droppedClaims: input.dropped,
-    sentenceLabels: args.labels,
+    sentenceLabels: { ...args.labels, ...Object.fromEntries(country.map((t) => [t, "limit" as const])) },
     codeSentences: args.codeSentences,
   };
 }

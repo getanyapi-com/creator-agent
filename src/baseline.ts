@@ -2,7 +2,7 @@ import type { Tier } from "./answer.ts";
 import { mapLimit } from "./concurrency.ts";
 import { INSPECT_CREATOR_USD } from "./endpoints.ts";
 import type { VideoRow } from "./evidence.ts";
-import { forcedFinish } from "./finish/forced.ts";
+import { forcedFinish, inspectedCreators } from "./finish/forced.ts";
 import { parseFinish } from "./finish/parse.ts";
 import { MODEL_MAX_TOKENS, MODEL_TIMEOUT_MS, TOOL_PARALLELISM } from "./limits.ts";
 import type { ChatRequest } from "./llm.ts";
@@ -35,7 +35,7 @@ export async function runBaseline(question: string, tier: Tier, services: Servic
   const session = openSession(question, tier, services);
   const { budget, store } = session.ctx;
   const planned = await call(session, 1, request(session, `${PLAN_PROMPT}\n\n${userPrompt(session.question, tier, budget.limitUsd, session.intake)}`, false));
-  if (!planned) return closeSession(session, forcedFinish(store, "the planning call did not answer", session.ctx.nowSec, null), "forced", []);
+  if (!planned) return closeSession(session, forcedFinish(store, "the planning call did not answer", session.ctx.nowSec, null, inspectedCreators(store)), "forced", []);
   const plan = parsePlan(cleanUserText(planned.content).value, session.question);
   const holdModels = services.agentModels;
   budget.setModelReserve(callBoundUsd(services.modelPrices, { ...answerRequest(session, plan, []), models: holdModels }));
@@ -57,7 +57,7 @@ export async function runBaseline(question: string, tier: Tier, services: Servic
   while (candidates.length && callBoundUsd(services.modelPrices, answerRequest(session, plan, candidates)) > budget.spendableUsd) candidates.pop();
   const answered = await call(session, 2, answerRequest(session, plan, candidates));
   const finishCall = answered ? canonicalCalls(answered.toolCalls, [FINISH_TOOL]).calls[0] : undefined;
-  if (!finishCall) return closeSession(session, forcedFinish(store, "the answer call did not finish", session.ctx.nowSec, null), "forced", []);
+  if (!finishCall) return closeSession(session, forcedFinish(store, "the answer call did not finish", session.ctx.nowSec, null, inspectedCreators(store)), "forced", []);
   const { failures, kept } = checkFinish(session, parseFinish(JSON.parse(finishCall.function.arguments) as Record<string, unknown>));
   const v = { llm: services.llm, budget, prices: services.modelPrices, model: services.verifierModel };
   const verified = await verifyFinish(v, store, kept, session.question, session.ctx.nowSec, sinceStart(session));

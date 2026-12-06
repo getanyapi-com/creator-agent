@@ -11,7 +11,8 @@ import type { DisplayRun } from "./live/displayTypes";
 import { houseKinds, RunSpend, writeSpend, type SpendRow, type SpendSnapshot } from "./live/houseSpend";
 import { liveProgress } from "./live/liveSteps";
 import { retryMediaMark, saveMedia, savedMedia } from "./live/media";
-import { endRun, logWriteFailure, retryEnd, retryEnds } from "./live/runEnd";
+import { watchModelFailures } from "./live/modelFailures";
+import { endRun, logNotStarted, logRunFailure, logWriteFailure, retryEnd, retryEnds } from "./live/runEnd";
 import { runServices, trackSpend } from "./live/services";
 import { askedRuns, claimMediaSave, finishedRuns, markRemoved, newRunId, readRecord, readStoredRun, saveProgress, type RunMeta, type StoredRun } from "./live/store";
 import { walletFetch, type WalletStop } from "./wallet/walletFetch";
@@ -71,14 +72,19 @@ async function execute(meta: RunMeta, askerId: string, tier: Tier): Promise<void
   };
   try {
     tracked = trackSpend(await runServices(wallet?.fetchFn ?? null));
-    const output = await runAgent(meta.question, coreTier(tier), tracked.services, onProgress);
+    const watched = watchModelFailures(tracked.services);
+    const output = await runAgent(meta.question, coreTier(tier), watched.services, onProgress);
     await writes;
-    if (output.costs.dataUsd <= 0 && output.costs.modelUsd <= 0) return await failedFor(meta.id, NOT_STARTED, 0, rows(), walletStop());
+    if (output.costs.dataUsd <= 0 && output.costs.modelUsd <= 0) {
+      logNotStarted(meta.id, watched.failures);
+      return await failedFor(meta.id, NOT_STARTED, 0, rows(), walletStop());
+    }
     const display = toDisplay(output);
     await endRun(meta.id, { status: "done", error: null, walletStop: walletStop(), record: output satisfies RunOutput, display }, rows(), async () => {
       void saveMedia(meta.id, display).catch(() => undefined);
     });
-  } catch {
+  } catch (err) {
+    logRunFailure(meta.id, err);
     await writes;
     await failedFor(meta.id, FAILED, lastSpent(progress), rows(), walletStop());
   }

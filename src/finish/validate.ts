@@ -1,6 +1,7 @@
 import type { DroppedClaim } from "../answer.ts";
 import type { EvidenceStore } from "../evidence.ts";
 import { applyChecks } from "./applyChecks.ts";
+import { basedIn, checkLabel, countryInText, type Check } from "./checks.ts";
 import { admitClose, closeShown, type FinishClose } from "./close.ts";
 import { evidenceText } from "./evidenceText.ts";
 import { resolveEvidence } from "./evidenceRef.ts";
@@ -15,6 +16,8 @@ export interface RunFacts {
   nowSec: number;
   notFound: string[];
   wanted: number | null;
+  /** Handles whose profile the code looked up for a finish; absent offline, where nothing is looked up. */
+  lookedUp?: ReadonlySet<string>;
 }
 
 export interface Validation {
@@ -35,6 +38,7 @@ export function validateFinish(store: EvidenceStore, args: FinishArgs, run: RunF
     return false;
   };
   args.checkProblems.forEach((p) => fail("checks", p));
+  unlistedSectionMembers(args, fail);
   const seen = new Set<string>();
   const creators = args.creators
     .filter((c) => checkCreator(store, c, seen, fail))
@@ -63,9 +67,10 @@ export function validateFinish(store: EvidenceStore, args: FinishArgs, run: RunF
     criteria: c.criteria.map((k) => ({ ...k, criterion: textCheck(`@${c.handle} criterion`, k.criterion) })).filter((k) => k.criterion),
   }));
   const checked = applyChecks(store, written, args.checks, run.nowSec);
-  const closeFound = closeShown(checked.creators.length, run.wanted)
-    ? admitClose({ store, checks: args.checks, nowSec: run.nowSec, exact: new Set(checked.creators.map((c) => c.handle)) }, [...checked.oneMiss.map(nominated), ...args.closeNamed])
-    : { close: [], notes: [] };
+  lookedUpOutside(store, checked.removed, run.lookedUp, fail);
+  // A nominee that misses nothing is listed whether or not close matches are shown.
+  const admitted = admitClose({ store, checks: args.checks, nowSec: run.nowSec, exact: new Set(checked.creators.map((c) => c.handle)) }, [...checked.oneMiss.map(nominated), ...args.closeNamed]);
+  const closeFound = closeShown(checked.creators.length, run.wanted) ? admitted : { ...admitted, close: [], notes: [] };
   const sections = args.sections.map((s, i) => ({ ...s, heading: textCheck(`section ${i + 1} heading`, s.heading), reason: textCheck(`section ${i + 1} reason`, s.reason) }));
   const answer = withoutCreatorList(textCheck("answer", args.answer), checked.creators.map((c) => c.handle), fail);
   const kept: FinishArgs = {
@@ -73,7 +78,7 @@ export function validateFinish(store: EvidenceStore, args: FinishArgs, run: RunF
     checks: args.checks,
     checksReadBy: args.checksReadBy,
     checkProblems: [],
-    creators: checked.creators,
+    creators: [...checked.creators, ...closeFound.meets],
     closeNamed: [],
     close: closeFound.close,
     excluded: checked.excluded,
@@ -86,6 +91,24 @@ export function validateFinish(store: EvidenceStore, args: FinishArgs, run: RunF
     codeSentences: args.codeSentences,
   };
   return { failures, notes: closeFound.notes, kept };
+}
+
+/**
+ * A creator whose profile the code looked up for the finish, and whose follower count breaks a limit
+ * the question set, is a failed claim, as is one whose home country (which only a lookup gives) breaks
+ * the question's country limit, so a finish with a retry left is sent back to replace them.
+ */
+function lookedUpOutside(store: EvidenceStore, removed: { handle: string; failed: Check[] }[], lookedUp: ReadonlySet<string> | undefined, fail: Fail): void {
+  for (const r of removed) {
+    const followers = lookedUp?.has(r.handle) ? r.failed.filter((c) => c.kind === "followers_at_most" || c.kind === "followers_at_least") : [];
+    const home = store.getCountry(r.handle)?.country;
+    const country = home ? r.failed.filter((c) => c.kind === "proof_region") : [];
+    const facts = [
+      followers.length ? `the follower count is outside the question's limit (${followers.map(checkLabel).join("; ")})` : "",
+      home && country.length ? `the creator is ${basedIn(home)}, not ${countryInText(String(country[0]?.value))} as the question asks` : "",
+    ].filter(Boolean);
+    if (facts.length) fail(`@${r.handle}`, `the code looked this creator up: ${facts.join("; ")}; remove them and list a creator who fits`);
+  }
 }
 
 /** A creator the checks removed for one miss, nominated as close with the first content claim it was given as its topic. */
@@ -103,6 +126,20 @@ function withoutCreatorList(answer: string, handles: string[], fail: Fail): stri
   const names = (s: string): number => handles.filter((h) => new RegExp(`@${h.replace(/\./g, "\\.")}(?!\\w|\\.\\w)`, "i").test(s)).length;
   const kept = splitSentences(answer).filter((s) => names(s) < 2 || fail(`answer sentence "${s}"`, "it lists creators; the sections show them, so the answer is a summary"));
   return kept.join(" ");
+}
+
+/**
+ * A best or group section names creators the finish lists in `creators`; one it never lists there
+ * would vanish from the answer, which once left it with no creator and no text (a6, 2026-12-05).
+ */
+function unlistedSectionMembers(args: FinishArgs, fail: Fail): void {
+  const listed = new Set(args.creators.map((c) => c.handle));
+  args.sections.forEach((s, i) => {
+    if (s.kind === "pattern") return;
+    for (const h of s.members.map((m) => m.replace(/^@/, "").toLowerCase()).filter((m) => !listed.has(m))) {
+      fail(`section ${i + 1} @${h}`, "this creator is in a section but not in creators; list it in creators with its proof video, or remove it from the section");
+    }
+  });
 }
 
 function checkCreator(store: EvidenceStore, c: FinishCreator, seen: Set<string>, fail: Fail): boolean {

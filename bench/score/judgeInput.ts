@@ -23,6 +23,7 @@ export function creatorForJudge(c: AnswerCreator, evidence: EvidenceSnapshot): R
       usual_views: c.usualViews,
       proof_video_views: c.proofVideo.views,
       proof_video_days_ago: c.proofVideo.daysAgo,
+      home_country: evidence.countries?.find((x) => x.handle === c.handle)?.country ?? null,
       proof_video_region: c.proofVideo.videoRegion,
       proof_video_paid_label: c.proofVideo.paidLabel,
       proof_vs_usual: c.proofVsUsualRatio,

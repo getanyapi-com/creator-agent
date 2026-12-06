@@ -33,6 +33,16 @@ export interface CreatorRow {
   sampledVideoIds: string[];
 }
 
+/**
+ * Where a creator's account says they are based (`tiktok.profile_region`), as a two-letter country code. Kept
+ * apart from the profile row, so a profile written before or after it never replaces it and a creator known
+ * only by this is never taken for one whose profile was read.
+ */
+export interface CountryRow {
+  handle: string;
+  country: string;
+}
+
 export interface TranscriptRow {
   videoId: string;
   text: string | null;
@@ -57,6 +67,8 @@ export interface WatchRow {
 export interface EvidenceSnapshot {
   videos: VideoRow[];
   creators: CreatorRow[];
+  /** Absent on runs saved before 2026-12-05. */
+  countries?: CountryRow[];
   transcripts: TranscriptRow[];
   watches: WatchRow[];
 }
@@ -67,6 +79,8 @@ export interface EvidenceStore {
   getVideo(id: string): VideoRow | undefined;
   putCreator(row: CreatorRow): void;
   getCreator(handle: string): CreatorRow | undefined;
+  putCountry(row: CountryRow): void;
+  getCountry(handle: string): CountryRow | undefined;
   putTranscript(row: TranscriptRow): void;
   getTranscript(videoId: string): TranscriptRow | undefined;
   putWatch(row: WatchRow): void;
@@ -82,6 +96,7 @@ export function normalizeHandle(handle: string): string {
 export class MemoryEvidenceStore implements EvidenceStore {
   readonly #videos = new Map<string, VideoRow>();
   readonly #creators = new Map<string, CreatorRow>();
+  readonly #countries = new Map<string, CountryRow>();
   readonly #transcripts = new Map<string, TranscriptRow>();
   readonly #watches = new Map<string, WatchRow>();
 
@@ -103,6 +118,15 @@ export class MemoryEvidenceStore implements EvidenceStore {
 
   getCreator(handle: string): CreatorRow | undefined {
     return this.#creators.get(normalizeHandle(handle));
+  }
+
+  putCountry(row: CountryRow): void {
+    const handle = normalizeHandle(row.handle);
+    this.#countries.set(handle, { handle, country: row.country.toUpperCase() });
+  }
+
+  getCountry(handle: string): CountryRow | undefined {
+    return this.#countries.get(normalizeHandle(handle));
   }
 
   putTranscript(row: TranscriptRow): void {
@@ -130,6 +154,7 @@ export class MemoryEvidenceStore implements EvidenceStore {
     return {
       videos: [...this.#videos.values()],
       creators: [...this.#creators.values()],
+      countries: [...this.#countries.values()],
       transcripts: [...this.#transcripts.values()],
       watches: [...this.#watches.values()],
     };
@@ -139,6 +164,7 @@ export class MemoryEvidenceStore implements EvidenceStore {
     const store = new MemoryEvidenceStore();
     snapshot.videos.forEach((v) => store.putVideo(v));
     snapshot.creators.forEach((c) => store.putCreator(c));
+    (snapshot.countries ?? []).forEach((c) => store.putCountry(c));
     snapshot.transcripts.forEach((t) => store.putTranscript(t));
     snapshot.watches.forEach((w) => store.putWatch(w));
     return store;

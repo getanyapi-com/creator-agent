@@ -4,12 +4,13 @@ import type { Costs } from "../trace.ts";
 import { splitSentences } from "./textClaims.ts";
 
 /**
- * True when nothing is left of an answer after validation and verification (round 4, F5): no
- * sentence of the direct answer, no creator, close creator, video or pattern, and no handle in the
- * not-found list.
+ * True when nothing the page shows is left of an answer after validation and verification (round 4,
+ * F5): no sentence of the direct answer, no creator, close creator, section or pattern, and no handle
+ * in the not-found list. A video no section names counts as nothing: the page does not show it, and a
+ * last-turn finish once kept only such a video under a blank answer (2026-12-05).
  */
 export function isEmptyAnswer(a: Answer): boolean {
-  const nothing = a.creators.length === 0 && (a.close ?? []).length === 0 && a.videos.length === 0 && a.patterns.length === 0;
+  const nothing = a.creators.length === 0 && (a.close ?? []).length === 0 && a.sections.length === 0 && a.patterns.length === 0;
   return !a.directAnswer.trim() && nothing && a.notFound.length === 0;
 }
 

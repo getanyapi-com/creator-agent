@@ -28,7 +28,8 @@ function bestFit(args: FinishArgs): string | null {
  * - when the question compares creators by @handle and a sentence was cut, and what is left does not
  *   name the answer's best fit: which creator that is;
  * - when no sentence is left while creators or patterns remain: how many creators met the checks the
- *   question set (or how many the answer lists), and that the reasons are in the sections below.
+ *   question set (or how many the answer lists), and that the reasons are in the sections below;
+ *   while only close creators remain: that none met every limit and how many close ones are below.
  * They lead the answer, are labelled facts, and are listed in `codeSentences` so nothing reads them as
  * model text.
  */
@@ -45,6 +46,7 @@ export function withCodeSentences(before: FinishArgs, after: FinishArgs, store: 
     const asked = after.checks.some((c) => c.from === "question");
     if (n > 0) written.push(asked ? `${plural(n, "creator meets", "creators meet")} every check the question set; the reasons are in the sections below.` : `The answer lists ${plural(n, "creator", "creators")}; the reasons are in the sections below.`);
     else if (after.patterns.length > 0) written.push(`The answer found ${plural(after.patterns.length, "pattern", "patterns")}; the videos that show ${after.patterns.length === 1 ? "it" : "each"} are below.`);
+    else if (after.close.length > 0) written.push(`No creator met every limit the question set; ${plural(after.close.length, "creator close to them is", "creators close to them are")} below.`);
   }
   if (written.length === 0) return after;
   return {

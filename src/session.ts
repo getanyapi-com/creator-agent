@@ -21,6 +21,7 @@ import type { ChatModel } from "./llm.ts";
 import type { ModelPrices } from "./modelCost.ts";
 import { cleanUserText } from "./modelText.ts";
 import type { ToolContext, VideoModels, VideoSlot } from "./tools/context.ts";
+import { searchLeftOutByRegion } from "./tools/searchVideos.ts";
 import type { ClosingCall, RunOutput, TraceTurn } from "./trace.ts";
 
 /** The free tier's limit per question, data and model cost together (spec, Tiers). */
@@ -63,6 +64,8 @@ export interface Session {
   verify: ClosingCall | null;
   /** The question's checks as the intake step read them (round 4, F1). */
   intake: Intake;
+  /** Handles whose profile a finish's lookup fetched, so a follower limit it shows broken is sent back. */
+  lookedUp: Set<string>;
 }
 
 export function budgetFor(tier: Tier): number {
@@ -92,7 +95,7 @@ function closingHold(services: Services): number {
  */
 function limitedClient(client: AnyApiClient): DataClient {
   const run = limiter(TOOL_PARALLELISM);
-  return { calls: client.calls, run: (endpoint, input, spender) => run(() => client.run(endpoint, input, spender)) };
+  return { calls: client.calls, available: (endpoint) => client.available(endpoint), run: (endpoint, input, spender) => run(() => client.run(endpoint, input, spender)) };
 }
 
 /** Opens a run: the question is cleaned here, before it is sent to a model or stored, and the closing calls' money is held. */
@@ -109,6 +112,7 @@ export function openSession(rawQuestion: string, tier: Tier, services: Services,
     onProgress,
     verify: null,
     intake: NO_INTAKE,
+    lookedUp: new Set(),
     ctx: {
       anyapi: limitedClient(services.anyapi(budget)),
       llm: services.llm,
@@ -120,8 +124,11 @@ export function openSession(rawQuestion: string, tier: Tier, services: Services,
       videoModels: services.videoModels,
       videoSlot: services.videoSlot ?? ((work) => work()),
       modelPrices: services.modelPrices,
+      profileAttempts: new Map(),
+      countryAttempts: new Map(),
       lookedFor: new Set(),
       searchCursors: new Map(),
+      accountCursors: new Map(),
       shownVideos: new Set(),
       questionChecks: null,
     },
@@ -168,13 +175,13 @@ export function withFixedChecks(session: Session, args: FinishArgs): FinishArgs 
 
 /** Checks a finish against the evidence, with the question's checks in force. */
 export function checkFinish(session: Session, args: FinishArgs): Validation {
-  return validateFinish(session.ctx.store, withFixedChecks(session, args), { nowSec: session.ctx.nowSec, notFound: notFound(session), wanted: session.intake.wanted });
+  return validateFinish(session.ctx.store, withFixedChecks(session, args), { nowSec: session.ctx.nowSec, notFound: notFound(session), wanted: session.intake.wanted, lookedUp: session.lookedUp });
 }
 
 function searchStats(session: Session): { searches: number; creatorsChecked: number } {
   const calls = session.ctx.anyapi.calls;
   return {
-    searches: calls.filter((c) => c.endpoint === "tiktok.search_keyword").length,
+    searches: calls.filter((c) => c.endpoint === "tiktok.search_keyword" || c.endpoint === "tiktok.search_users").length,
     creatorsChecked: session.ctx.store.snapshot().creators.length,
   };
 }
@@ -193,6 +200,7 @@ export async function closeSession(session: Session, args: FinishArgs, finishedB
     notFound: notFound(session),
     finishedBy,
     dropped,
+    regionLeftOut: searchLeftOutByRegion(session.trace),
   });
   const record: RunOutput = {
     answer,

@@ -40,7 +40,7 @@ function toVideo(v: DisplayVideo, ctx: Context): VideoView {
   };
 }
 
-/** A video the display object names by id only (a pattern's video it carries no row for): a link to it and a saved cover, if any. */
+/** A video the display object names by id only (a pattern's video on a run saved before patterns carried rows): a link to it and a saved cover, if any. */
 function bareVideo(id: string, ctx: Context): VideoView {
   return {
     id,
@@ -70,6 +70,7 @@ function toCreator(c: DisplayCreator, ctx: Context): CreatorView {
     profileUrl: c.profileUrl,
     avatarUrl: ctx.media(`avatar-${c.handle}`),
     followers: c.followers,
+    homeCountry: c.homeCountry ?? null,
     usualViews: c.usualViews,
     postsSampled: c.postsSampled,
     postsPerWeek: c.postsPerWeek,
@@ -101,7 +102,8 @@ function toSection(s: DisplaySection, creators: Map<string, CreatorView>, video:
 export function toThread({ id, askedAt, tier, walletStop, display: d, media }: ThreadSource): ThreadView {
   const ctx: Context = { patternsOnly: d.gate === "patterns", media, evidence: {} };
   const videos = new Map<string, VideoView>();
-  for (const v of [...d.creators.map((c) => c.proofVideo), ...d.videos, ...d.sections.flatMap((s) => s.videos)]) if (!videos.has(v.id)) videos.set(v.id, toVideo(v, ctx));
+  const shown = [...d.creators.map((c) => c.proofVideo), ...d.videos, ...d.sections.flatMap((s) => s.videos), ...d.patterns.flatMap((p) => p.videos ?? [])];
+  for (const v of shown) if (!videos.has(v.id)) videos.set(v.id, toVideo(v, ctx));
   const video = (videoId: string): VideoView => videos.get(videoId) ?? bareVideo(videoId, ctx);
   const creators = d.creators.map((c) => toCreator(c, ctx));
   const patterns: PatternView[] = d.patterns.map((p) => ({ text: p.text, videos: p.videoIds.map(video) }));

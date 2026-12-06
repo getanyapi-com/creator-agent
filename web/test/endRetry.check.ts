@@ -8,7 +8,7 @@ import { readStoredRun } from "@/server/live/store";
 import { seedRun } from "./seed";
 
 const id = "aabbccdd0002";
-const display = { question: "Find creators", sections: [], creators: [], videos: [{ id: "111", imageUrl: "https://p16-sign.tiktokcdn-us.com/111.jpeg" }] };
+const display = { question: "Find creators", sections: [], creators: [], videos: [{ id: "111", imageUrl: "https://p16-sign.tiktokcdn-us.com/111.jpeg" }], patterns: [] };
 
 // The reviewer's end-retry probe: two readers retry a run's failed final transaction at once.
 test("a retried end of a run that two readers retry at once starts the image save once, from the call that ended it", async () => {

@@ -58,7 +58,7 @@ const PHONE_SEP = String.raw`[\s()./\p{Pd}\u2212\u00B7\u2022\u2027\u2219\u22C5\u
 const TIKTOK_LINK = /https:\/\/(?:www\.|m\.)?tiktok\.com\/@[A-Za-z0-9._]{2,24}(?:\/video\/\d+)?(?![\w/.])/gi;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 /** A TikTok mention: @ and a handle by TikTok's rules, not ending in a dot. */
-const MENTION = /(?<![\w@/])@([A-Za-z0-9._]{1,23}[A-Za-z0-9_])(?![\w]|\.\w)/g;
+export const MENTION = /(?<![\w@/])@([A-Za-z0-9._]{1,23}[A-Za-z0-9_])(?![\w]|\.\w)/g;
 const NO_HANDLES: ReadonlySet<string> = new Set();
 const DECIMAL = /^\d+\.\d+$/;
 

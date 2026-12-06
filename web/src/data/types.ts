@@ -35,6 +35,8 @@ export interface CreatorView {
   /** A local copy of the creator's avatar, when one was saved for the fixture. */
   avatarUrl?: string;
   followers: number | null;
+  /** Where the creator's account says they are based, a two-letter code; null when not known, or on a thread saved before it was looked up. */
+  homeCountry: string | null;
   usualViews: number | null;
   postsSampled: number | null;
   postsPerWeek: number | null;
