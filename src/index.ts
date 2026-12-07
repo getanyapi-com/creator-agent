@@ -27,4 +27,5 @@ export type {
   StepKind,
 } from "./display/types.ts";
 export type { Answer, NotFoundCreator, Tier } from "./answer.ts";
-export type { RunOutput } from "./trace.ts";
+export type { RunOutput, SavedCursors } from "./trace.ts";
+export { priorSummaryFrom, type PriorContext, type PriorSummary } from "./prior.ts";

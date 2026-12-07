@@ -23,13 +23,17 @@ export const CLOSE_HINT =
 type Profile = { ok: true; creator: CreatorRow } | { ok: false; result: ToolResult };
 
 /**
- * The creator's profile on its network: the one already read this run (by an earlier inspection or a finish's
- * lookup), or `tiktok.profile` / `instagram.profile`, its attempt remembered under the creator's key.
+ * The creator's profile on its network: the one already read this run or an earlier turn of the thread (by an
+ * inspection or a finish's lookup), or `tiktok.profile` / `instagram.profile`, its attempt remembered under the
+ * creator's key. A creator whose profile is read either way is one this turn touched.
  */
 export async function readProfile(ctx: ToolContext, handle: string, platform: Platform, options?: RunOptions): Promise<Profile> {
-  const known = ctx.store.getCreator(handle, platform);
-  if (known) return { ok: true, creator: known };
   const key = creatorKey(platform, handle);
+  const known = ctx.store.getCreator(handle, platform);
+  if (known) {
+    ctx.touchedCreators.add(key);
+    return { ok: true, creator: known };
+  }
   const profile = await ctx.anyapi.run(platform === "tiktok" ? "tiktok.profile" : "instagram.profile", { handle }, undefined, options);
   if (!profile.ok) {
     ctx.profileAttempts.set(key, profile.refused ? "refused" : "failed");
@@ -40,8 +44,12 @@ export async function readProfile(ctx: ToolContext, handle: string, platform: Pl
   ctx.profileAttempts.set(key, creator ? "fetched" : "not_found");
   if (!creator) return { ok: false, result: { handle, platform, error: "creator not found" } };
   ctx.store.putCreator(creator);
+  ctx.touchedCreators.add(key);
   return { ok: true, creator };
 }
+
+/** Whether a creator's recent posts were listed already, none or some; a row saved before `postsSampled` says so by its ids. */
+const postsListed = (c: CreatorRow): boolean => c.postsSampled === true || c.sampledVideoIds.length > 0;
 
 /** The ids of a creator's recent posts the response lists, stored as evidence; an Instagram reel's file link kept for this run. */
 function storePosts(ctx: ToolContext, creator: CreatorRow, platform: Platform, data: Extract<RunResult, { ok: true }>["data"]): string[] {
@@ -88,10 +96,10 @@ export async function inspectCreator(ctx: ToolContext, args: Args): Promise<Tool
   }
   let creator = profile.creator;
   let postListError: string | undefined;
-  if (creator.sampledVideoIds.length === 0) {
+  if (!postsListed(creator)) {
     const posts = await (postsCall ?? ctx.anyapi.run(postsEndpoint, { handle }));
     if (posts.ok) {
-      creator = { ...creator, sampledVideoIds: storePosts(ctx, creator, platform, posts.data) };
+      creator = { ...creator, sampledVideoIds: storePosts(ctx, creator, platform, posts.data), postsSampled: true };
       ctx.store.putCreator(creator);
     } else {
       postListError = posts.error;

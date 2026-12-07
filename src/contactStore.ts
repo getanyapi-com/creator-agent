@@ -33,26 +33,41 @@ export function contactKey(handle: string, platform: Platform): string {
   return platform === "tiktok" ? normalizeHandle(handle) : creatorKey(platform, handle);
 }
 
+const sameContact = (a: StoredContact, b: StoredContact): boolean => a.kind === b.kind && a.value === b.value && a.source === b.source;
+
+/**
+ * Contacts found this run come first, in the order found, ahead of those an earlier turn of the thread found
+ * (`hydrate`), so a Reveal reads the newest; an earlier one the same in kind, value and source is kept once.
+ */
 export class MemoryContactStore implements ContactStore {
   readonly #byCreator = new Map<string, StoredContact[]>();
+  readonly #earlier = new Map<string, StoredContact[]>();
+
+  hydrate(contacts: Record<string, StoredContact[]>): void {
+    for (const [key, list] of Object.entries(contacts)) this.#earlier.set(key, [...(this.#earlier.get(key) ?? []), ...list]);
+  }
 
   add(handle: string, contacts: Contact[], source: ContactSource, platform: Platform = "tiktok"): void {
     const key = contactKey(handle, platform);
     this.#byCreator.set(key, [...(this.#byCreator.get(key) ?? []), ...contacts.map((c) => ({ ...c, source }))]);
   }
 
+  #list(key: string): StoredContact[] {
+    const current = this.#byCreator.get(key) ?? [];
+    return [...current, ...(this.#earlier.get(key) ?? []).filter((old) => !current.some((c) => sameContact(c, old)))];
+  }
+
   /** Whether the creator's bio or profile link holds an email. */
   hasEmail(handle: string, platform: Platform = "tiktok"): boolean {
-    return (this.#byCreator.get(contactKey(handle, platform)) ?? []).some((c) => onProfile(c) && isEmail(c));
+    return this.#list(contactKey(handle, platform)).some((c) => onProfile(c) && isEmail(c));
   }
 
   count(): number {
-    let n = 0;
-    for (const list of this.#byCreator.values()) n += list.length;
-    return n;
+    return Object.values(this.snapshot()).reduce((n, list) => n + list.length, 0);
   }
 
   snapshot(): Record<string, StoredContact[]> {
-    return Object.fromEntries(this.#byCreator);
+    const keys = new Set([...this.#byCreator.keys(), ...this.#earlier.keys()]);
+    return Object.fromEntries([...keys].map((k) => [k, this.#list(k)]));
   }
 }

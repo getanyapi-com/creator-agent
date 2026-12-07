@@ -38,6 +38,11 @@ export interface ToolContext {
   countryAttempts: Map<string, CountryAttempt>;
   /** Creators `inspect_creator` was asked for, by `creatorKey`, so the code can list those it could not find. */
   lookedFor: Set<string>;
+  /**
+   * Creators whose profile this run read or reused (an inspection or a finish's lookup), by `creatorKey`; on a
+   * follow-up turn the store also holds earlier turns' creators, which this run never touched.
+   */
+  touchedCreators: Set<string>;
   /** Next-page cursors per search, so asking the same search again pages on. */
   searchCursors: Map<string, string | null>;
   /** Next-page cursors per account search, apart from the video searches'. */

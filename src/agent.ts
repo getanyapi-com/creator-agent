@@ -12,7 +12,8 @@ import type { ChatMessage, ChatRequest } from "./llm.ts";
 import { callModel, type ChatResponse } from "./modelCall.ts";
 import { bytesBoundUsd, callBoundUsd, modelBoundUsd } from "./modelCost.ts";
 import { cleanUserText } from "./modelText.ts";
-import { creatorKey, type Platform } from "./platform.ts";
+import { creatorKey, parseCreatorKey } from "./platform.ts";
+import { formatPriorContext, type PriorContext } from "./prior.ts";
 import { FINISH_ONLY_FROM, lastTurn, MAX_TURNS, NUDGE, progressNote, systemPrompt, userPrompt } from "./prompt.ts";
 import { budgetStatus, checkFinish, closeSession, emit, fixQuestionChecks, openSession, researchEnded, sinceStart, type ProgressListener, type Services, type Session } from "./session.ts";
 import { canonicalCalls } from "./tools/canonical.ts";
@@ -49,17 +50,19 @@ const STOPPED = {
  * Runs the research agent on one question and returns the run's private record. `onProgress` hears
  * one event per model turn and per tool call while the run is in flight; `toDisplay` turns the
  * finished record into what a browser may receive. No failure escapes: any ends in a forced finish.
+ * `prior`: the thread's earlier turns, when the question follows them.
  */
-export async function runAgent(question: string, tier: Tier, services: Services, onProgress?: ProgressListener): Promise<RunOutput> {
-  const session = openSession(question, tier, services, onProgress ?? null);
+export async function runAgent(question: string, tier: Tier, services: Services, onProgress?: ProgressListener, prior?: PriorContext): Promise<RunOutput> {
+  const session = openSession(question, tier, services, onProgress ?? null, prior ?? null);
   const state: FinishState = { accepted: null, dropped: [], rejectedOnce: false, fallback: null };
   let stopReason = session.readable ? STOPPED.turns : STOPPED.question;
   try {
     if (session.readable) await readIntake(session);
-    const { allowedPlatforms } = session.ctx;
+    const { allowedPlatforms, store } = session.ctx;
+    const recap = prior?.turns.length ? formatPriorContext(prior.turns, store) : null;
     const messages: ChatMessage[] = [
-      { role: "system", content: systemPrompt(session.ctx.nowSec, allowedPlatforms) },
-      { role: "user", content: userPrompt(session.question, tier, session.ctx.budget.limitUsd, session.intake, instagramLeft(session)) },
+      { role: "system", content: systemPrompt(session.ctx.nowSec, allowedPlatforms, recap !== null) },
+      { role: "user", content: userPrompt(session.question, tier, session.ctx.budget.limitUsd, session.intake, instagramLeft(session), recap) },
     ];
     for (let turn = 1; session.readable && turn <= MAX_TURNS && !state.accepted; turn += 1) {
       const stop = await runTurn(session, messages, turn, state);
@@ -88,7 +91,7 @@ export async function runAgent(question: string, tier: Tier, services: Services,
  */
 async function forced(session: Session, reason: string): Promise<FinishArgs> {
   const { store, nowSec, questionChecks } = session.ctx;
-  const candidates = inspectedCreators(store);
+  const candidates = inspectedCreators(store, session.ctx.touchedCreators);
   try {
     const needsCountry = (questionChecks ?? []).some((c) => c.kind === "proof_region");
     await lookUpListed(session, candidates, needsCountry, session.trace.at(-1)?.toolCalls ?? []);
@@ -102,7 +105,7 @@ async function forced(session: Session, reason: string): Promise<FinishArgs> {
 async function readIntake(session: Session): Promise<void> {
   const { llm, budget } = session.ctx;
   const m = { llm, budget, prices: session.services.modelPrices, model: session.services.verifierModel };
-  fixQuestionChecks(session, await readQuestionChecks(m, session.question, sinceStart(session), session.namedPlatforms));
+  fixQuestionChecks(session, await readQuestionChecks(m, session.question, sinceStart(session), session.namedPlatforms, session.prior?.turns.at(-1) ?? null));
   if (session.intake.call) emit(session, intakeStep(session.intake));
 }
 
@@ -111,7 +114,8 @@ async function verifyAccepted(session: Session, args: FinishArgs): Promise<{ kep
   const { budget, llm, store } = session.ctx;
   budget.setModelReserve(0);
   const v = { llm, budget, prices: session.services.modelPrices, model: session.services.verifierModel };
-  const done = await verifyFinish(v, store, args, session.question, session.ctx.nowSec, sinceStart(session));
+  const priorQuestions = session.prior?.turns.map((t) => t.question) ?? [];
+  const done = await verifyFinish(v, store, args, session.question, session.ctx.nowSec, sinceStart(session), priorQuestions);
   session.verify = done.call;
   return done;
 }
@@ -190,7 +194,7 @@ async function runTurn(session: Session, messages: ChatMessage[], turn: number, 
   record.toolCalls = traced;
   if (calls.length === 0) messages.push({ role: "user", content: NUDGE });
   else if (research.length > 0 && !state.accepted) {
-    const inspected = session.ctx.store.snapshot().creators.map((c) => ({ handle: c.handle, platform: c.platform ?? ("tiktok" as Platform) }));
+    const inspected = [...session.ctx.touchedCreators].map(parseCreatorKey);
     const left = { usd: Math.max(0, budget.spendableUsd), instagramUsd: instagramLeft(session) };
     messages.push({ role: "user", content: progressNote(inspected, left, budget.limitUsd, MAX_TURNS - turn, session.intake.wanted, session.ctx.allowedPlatforms) });
   }

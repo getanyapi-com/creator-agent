@@ -75,7 +75,8 @@ function single(values: number[] | null): number | null {
   return distinct.length === 1 ? (distinct[0] ?? null) : null;
 }
 
-const AT_MOST = /\b(?:under|below|less than|fewer than|at most|max(?:imum)?|up to|sub|no more than|smaller than|within|or (?:less|fewer|under|below)|and (?:under|below))\b|[<≤]/i;
+/** "Expand to 100k followers" raises a follow-up's ceiling to a new one. */
+const AT_MOST = /\b(?:under|below|less than|fewer than|at most|max(?:imum)?|up to|expand(?:ed)? to|sub|no more than|smaller than|within|or (?:less|fewer|under|below)|and (?:under|below))\b|[<≤]/i;
 const AT_LEAST = /\b(?:over|above|more than|at least|min(?:imum)?|exceed(?:s|ing)?|beyond|or (?:more|above|over)|and (?:up|above|over)|plus)\b|[>≥+]/i;
 const VIEWS = /\b(?:views?|plays?|viewed)\b/i;
 

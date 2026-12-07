@@ -24,6 +24,7 @@ import type { ChatModel } from "./llm.ts";
 import type { ModelPrices } from "./modelCost.ts";
 import { cleanUserText } from "./modelText.ts";
 import { parseCreatorKey, PLATFORMS, type Platform } from "./platform.ts";
+import { hydratePrior, restoreCursors, saveCursors, type PriorContext } from "./prior.ts";
 import type { ToolContext, VideoModels, VideoSlot } from "./tools/context.ts";
 import { searchLeftOutByRegion } from "./tools/searchVideos.ts";
 import type { ClosingCall, RunOutput, TraceTurn } from "./trace.ts";
@@ -76,6 +77,8 @@ export interface Session {
   namedPlatforms: Platform[] | null;
   /** Creators (`creatorKey`) whose profile a finish's lookup fetched, so a follower limit it shows broken is sent back. */
   lookedUp: Set<string>;
+  /** The thread's earlier turns when this question follows them; null on a thread's first question. */
+  prior: PriorContext | null;
 }
 
 export function budgetFor(tier: Tier): number {
@@ -124,12 +127,19 @@ function clientOptions(tier: Tier): ClientOptions {
   return tier.kind === "free" ? { allowances: { instagram: new Allowance(FREE_IG_BUDGET_USD) } } : {};
 }
 
-/** Opens a run: the question is cleaned here, before it is sent to a model or stored, and the closing calls' money is held. */
-export function openSession(rawQuestion: string, tier: Tier, services: Services, onProgress: ProgressListener | null = null): Session {
+/**
+ * Opens a run: the question is cleaned here, before it is sent to a model or stored, and the closing calls' money is
+ * held. A follow-up (`prior`) starts with its thread's evidence, contacts and search cursors loaded; what this run
+ * looked for, touched and showed the model starts empty.
+ */
+export function openSession(rawQuestion: string, tier: Tier, services: Services, onProgress: ProgressListener | null = null, prior: PriorContext | null = null): Session {
   const budget = new Budget(budgetFor(tier));
   budget.holdForClosing(closingHold(services));
   const startedMs = services.clockMs();
   const client = services.anyapi(budget, clientOptions(tier));
+  const store = new MemoryEvidenceStore();
+  const contacts = new MemoryContactStore();
+  if (prior) hydratePrior(store, contacts, prior);
   const session: Session = {
     ...readQuestion(rawQuestion),
     tier,
@@ -141,13 +151,14 @@ export function openSession(rawQuestion: string, tier: Tier, services: Services,
     intake: NO_INTAKE,
     namedPlatforms: detectQuestionPlatforms(rawQuestion),
     lookedUp: new Set(),
+    prior,
     ctx: {
       anyapi: limitedClient(client, () => session.ctx.allowedPlatforms),
       llm: services.llm,
       budget,
       spend: budget,
-      store: new MemoryEvidenceStore(),
-      contacts: new MemoryContactStore(),
+      store,
+      contacts,
       nowSec: Math.floor(startedMs / 1000),
       videoModels: services.videoModels,
       videoSlot: services.videoSlot ?? ((work) => work()),
@@ -155,6 +166,7 @@ export function openSession(rawQuestion: string, tier: Tier, services: Services,
       profileAttempts: new Map(),
       countryAttempts: new Map(),
       lookedFor: new Set(),
+      touchedCreators: new Set(),
       searchCursors: new Map(),
       accountCursors: new Map(),
       hashtagCursors: new Map(),
@@ -166,6 +178,7 @@ export function openSession(rawQuestion: string, tier: Tier, services: Services,
       slideUrls: new Map(),
     },
   };
+  restoreCursors(session.ctx, prior?.cursors);
   return session;
 }
 
@@ -244,7 +257,7 @@ function searchStats(session: Session): { searches: number; creatorsChecked: num
   const calls = session.ctx.anyapi.calls;
   return {
     searches: calls.filter((c) => SEARCH_ENDPOINTS.has(c.endpoint)).length,
-    creatorsChecked: session.ctx.store.snapshot().creators.length,
+    creatorsChecked: session.ctx.touchedCreators.size,
   };
 }
 
@@ -279,6 +292,7 @@ export async function closeSession(session: Session, args: FinishArgs, finishedB
     verify: session.verify,
     intake: session.intake,
     gate: { path: "patterns", reason: null, removed: [], call: null },
+    cursors: saveCursors(session.ctx),
   };
   const startedMs = sinceStart(session);
   record.gate = await runGate({ llm: session.ctx.llm, budget, prices: session.services.modelPrices, model: session.services.contactScanModel }, record, startedMs);

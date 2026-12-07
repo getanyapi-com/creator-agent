@@ -38,7 +38,8 @@ export interface ToLookUp {
 /**
  * Among the creators named whose cited video is theirs, on their network (any other fails validation and can
  * never be shown): those whose profile was never fetched or tried this run, and, apart from that, when the
- * answer has a country limit (`needsCountry`), those whose country was never asked for, profile or not. No
+ * answer has a country limit (`needsCountry`), those whose country was never asked for and is not stored (an
+ * earlier turn of the thread may have read it), profile or not. No
  * country is asked for without a country limit or when its network's endpoint is unavailable (a network the
  * question does not research is unavailable too).
  */
@@ -51,7 +52,7 @@ export function handlesToLookUp(ctx: ToolContext, named: Named[], needsCountry: 
   const creators = [...byKey.entries()];
   return {
     profiles: creators.filter(([k, c]) => !ctx.store.getCreator(c.handle, c.platform) && !ctx.profileAttempts.has(k)).map(([, c]) => c),
-    countries: needsCountry ? creators.filter(([k, c]) => ctx.anyapi.available(COUNTRY[c.platform]) && !ctx.countryAttempts.has(k)).map(([, c]) => c) : [],
+    countries: needsCountry ? creators.filter(([k, c]) => ctx.anyapi.available(COUNTRY[c.platform]) && !ctx.countryAttempts.has(k) && !ctx.store.getCountry(c.handle, c.platform)).map(([, c]) => c) : [],
   };
 }
 

@@ -47,17 +47,18 @@ Answer "supported" when the evidence shows every part of the claim is true, "con
 In "why", first name the claim's weakest part and what in the evidence shows or fails to show it; then decide.
 Reply with JSON only, one verdict per item, using each item's id exactly: {"verdicts":[{"id":"1","why":"a few words","answer":"supported|contradicted|not shown"}]}`;
 
-function itemsFor(args: FinishArgs, question: string): Item[] {
+function itemsFor(args: FinishArgs, question: string, priorQuestions: readonly string[]): Item[] {
+  const topic = topicClaim(question, priorQuestions);
   const items: Omit<Item, "id">[] = [];
   args.creators.forEach((c, ci) =>
     c.criteria.forEach((k, ki) => {
       if (k.check || k.state === "unknown" || !k.evidence_id) return;
       // A creator listed from the close list carries the topic as its claim, checked as a close creator's is.
-      const claim = k.criterion === TOPIC_CRITERION ? topicClaim(question) : k.criterion;
+      const claim = k.criterion === TOPIC_CRITERION ? topic : k.criterion;
       items.push({ at: `c${ci}.${ki}`, about: creatorRef(c.platform, c.handle), claim, cites: k.evidence_id });
     }),
   );
-  args.close.forEach((c, i) => items.push({ at: `k${i}`, about: creatorRef(c.platform, c.handle), claim: topicClaim(question), cites: c.evidence_id }));
+  args.close.forEach((c, i) => items.push({ at: `k${i}`, about: creatorRef(c.platform, c.handle), claim: topic, cites: c.evidence_id }));
   args.patterns.forEach((p, pi) =>
     [...new Set(p.video_ids)].forEach((vid) => items.push({ at: `p${pi}.${vid}`, about: `video ${vid}`, claim: `This video uses the hook or pattern: ${p.pattern}`, cites: null })),
   );
@@ -108,9 +109,12 @@ export function parseVerdicts(content: string, asked: Set<string>): Map<string, 
   return out;
 }
 
-/** The verifier request for a finish's content claims, or null when it has none; exported to size the closing hold. */
-export function claimsRequest(ctx: SubjectContext, args: FinishArgs, model: string): { request: ChatRequest; asked: Set<string>; items: Item[] } | null {
-  const items = itemsFor(args, ctx.question);
+/**
+ * The verifier request for a finish's content claims, or null when it has none; exported to size the closing hold.
+ * `priorQuestions`: the thread's earlier questions, oldest first, which a topic claim is about too.
+ */
+export function claimsRequest(ctx: SubjectContext, args: FinishArgs, model: string, priorQuestions: readonly string[] = []): { request: ChatRequest; asked: Set<string>; items: Item[] } | null {
+  const items = itemsFor(args, ctx.question, priorQuestions);
   if (items.length === 0) return null;
   const payload = { subjects: subjectsFor(ctx, items), items: items.map((i) => ({ id: i.id, about: i.about, claim: i.claim, ...(i.cites ? { cites: i.cites } : {}) })) };
   const request: ChatRequest = {
@@ -137,8 +141,13 @@ export function claimsRequest(ctx: SubjectContext, args: FinishArgs, model: stri
  * 5). When the call cannot run, fit the budget or be read, nothing is verified: every content claim
  * becomes unknown, every pattern is reduced to its heading, and no close creator is kept.
  */
-export async function verifyClaims(v: Verifier, ctx: SubjectContext, args: FinishArgs): Promise<{ kept: FinishArgs; notes: DroppedClaim[]; call: VerifierCall | null }> {
-  const built = claimsRequest(ctx, args, v.model);
+export async function verifyClaims(
+  v: Verifier,
+  ctx: SubjectContext,
+  args: FinishArgs,
+  priorQuestions: readonly string[] = [],
+): Promise<{ kept: FinishArgs; notes: DroppedClaim[]; call: VerifierCall | null }> {
+  const built = claimsRequest(ctx, args, v.model, priorQuestions);
   if (!built) return { kept: args, notes: [], call: null };
   const started = Date.now();
   const asked = await askReadable(v, built.request, (content) => parseVerdicts(content, built.asked));

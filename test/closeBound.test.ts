@@ -48,7 +48,7 @@ describe("the close bound: at most twice an upper limit, at least half a lower l
 async function inspected(followers: number | null, checks: Check[]) {
   const s = new MemoryEvidenceStore();
   s.putCreator(kept(toCreatorRow({ handle: "ann", followers, bio: "student" }, "ann", new MemoryContactStore(), [])));
-  const ctx = { store: s, contacts: new MemoryContactStore(), nowSec: NOW_SEC, questionChecks: checks, lookedFor: new Set(), profileAttempts: new Map(), allowedPlatforms: new Set(["tiktok"]) } as unknown as ToolContext;
+  const ctx = { store: s, contacts: new MemoryContactStore(), nowSec: NOW_SEC, questionChecks: checks, lookedFor: new Set(), touchedCreators: new Set(), profileAttempts: new Map(), allowedPlatforms: new Set(["tiktok"]) } as unknown as ToolContext;
   return inspectCreator(ctx, { handle: "ann" });
 }
 

@@ -55,25 +55,37 @@ function quoteProblem(question: string, quote: unknown): string | null {
 }
 
 function describe(r: Raw): string {
-  return JSON.stringify({ kind: r.kind, value: r.value, quote: r.quote }).slice(0, 200);
+  return JSON.stringify({ kind: r.kind, value: r.value, quote: r.quote, ...(r.carried === true ? { carried: true } : {}) }).slice(0, 200);
 }
+
+const asRaw = (item: unknown): Raw => (typeof item === "object" && item !== null ? (item as Raw) : {});
 
 /**
  * Accepts each proposed check only when its quote occurs in the question and the value the code
  * reads from that quote equals the proposed one (round 4, F1). "10K" and "10,000" are the same
  * number; a country name maps to its code. "Around N" reads as no value, so it is never a limit.
- * At most one check per kind.
+ * On a follow-up, a check marked `carried` is accepted only when it is one of the earlier turn's read checks
+ * (`priorChecks`), same kind and value. At most one check per kind: a quoted one is weighed before any carried.
  */
-export function acceptProposals(question: string, reply: Raw): Accepted {
+export function acceptProposals(question: string, reply: Raw, priorChecks: readonly Check[] = []): Accepted {
   const checks: Check[] = [];
   const rejected: Rejected[] = [];
   const proposals = Array.isArray(reply.checks) ? reply.checks : [];
-  for (const item of proposals) {
-    const r: Raw = typeof item === "object" && item !== null ? (item as Raw) : {};
+  const ordered = [...proposals].sort((a, b) => Number(asRaw(a).carried === true) - Number(asRaw(b).carried === true));
+  for (const item of ordered) {
+    const r = asRaw(item);
     const reject = (why: string): void => void rejected.push({ proposal: describe(r), why });
     const kind = CHECK_KINDS.find((k) => k === r.kind);
     if (!kind) {
       reject("not a kind of check");
+      continue;
+    }
+    if (r.carried === true) {
+      const value = proposedValue(kind, r.value);
+      const earlier = priorChecks.find((c) => c.kind === kind && c.value === value);
+      if (!earlier) reject("a carried check that is not one of the earlier question's");
+      else if (checks.some((c) => c.kind === kind)) reject("a second check of this kind");
+      else checks.push({ kind, value: earlier.value, from: "question" });
       continue;
     }
     const problem = quoteProblem(question, r.quote);

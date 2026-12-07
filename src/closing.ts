@@ -53,11 +53,19 @@ function together(calls: (VerifierCall | null)[], startedMs: number): ClosingCal
 /**
  * Has the verifier read an accepted finish: its content claims, and its answer, notes and assumptions
  * sentence by sentence. The two calls are independent and run in parallel (round 4, C1), on the money
- * held for closing.
+ * held for closing. `priorQuestions`: a follow-up's earlier questions in its thread, oldest first.
  */
-export async function verifyFinish(v: Verifier, store: EvidenceStore, args: FinishArgs, question: string, nowSec: number, startedMs: number): Promise<{ kept: FinishArgs; notes: DroppedClaim[]; call: ClosingCall | null }> {
+export async function verifyFinish(
+  v: Verifier,
+  store: EvidenceStore,
+  args: FinishArgs,
+  question: string,
+  nowSec: number,
+  startedMs: number,
+  priorQuestions: readonly string[] = [],
+): Promise<{ kept: FinishArgs; notes: DroppedClaim[]; call: ClosingCall | null }> {
   const ctx = subjectContext(store, args, nowSec, question);
-  const [claims, narrative] = await Promise.all([verifyClaims(v, ctx, args), verifyNarrative(v, ctx, args, question)]);
+  const [claims, narrative] = await Promise.all([verifyClaims(v, ctx, args, priorQuestions), verifyNarrative(v, ctx, args, question)]);
   const verified: FinishArgs = {
     ...claims.kept,
     answer: narrative.kept.answer,

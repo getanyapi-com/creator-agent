@@ -1,16 +1,20 @@
 import type { EvidenceStore } from "../evidence.ts";
 import { creatorFigures } from "../metrics.ts";
+import { creatorKey } from "../platform.ts";
 import { applyChecks } from "./applyChecks.ts";
 import type { Check } from "./checks.ts";
 import type { FinishArgs, FinishCreator } from "./parse.ts";
 import { splitSentences } from "./textClaims.ts";
 
-/** The creators the run inspected, each with its best sampled post as proof, most viewed first. */
-export function inspectedCreators(store: EvidenceStore): FinishCreator[] {
+/**
+ * The creators this run inspected or looked up (`touched`, by `creatorKey`), each with its best sampled post as
+ * proof, most viewed first; an earlier turn's creator this run never touched is not one.
+ */
+export function inspectedCreators(store: EvidenceStore, touched: ReadonlySet<string>): FinishCreator[] {
   return store
     .snapshot()
     .creators.map((c) => ({ handle: c.handle, platform: c.platform ?? "tiktok", best: creatorFigures(store, c).best }))
-    .filter((c) => c.best !== null)
+    .filter((c) => c.best !== null && touched.has(creatorKey(c.platform, c.handle)))
     .sort((a, b) => (b.best?.views ?? 0) - (a.best?.views ?? 0))
     .map((c) => ({ handle: c.handle, platform: c.platform, proof_video_id: c.best?.id ?? "", criteria: [] }));
 }

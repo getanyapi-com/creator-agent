@@ -32,9 +32,14 @@ export interface CloseCreator extends FinishCreator {
 /** The criterion a close creator shows for its topic; the code writes it and the verifier confirms it. */
 export const TOPIC_CRITERION = "On the topic the question asks about";
 
-/** The claim the verifier reads for each close creator: the question's topic, its limits left to the code. */
-export function topicClaim(question: string): string {
-  return `Leaving aside follower counts, views, how recently a video was posted, and where the creator is based or a video was posted (the code decides those separately), the cited evidence shows this creator posted about what this question asks for: "${question}"`;
+/**
+ * The claim the verifier reads for each close creator: the question's topic, its limits left to the code. On a
+ * follow-up ("find 5 more like those") the topic is the thread's: `priorQuestions`, oldest first, then this one.
+ */
+export function topicClaim(question: string, priorQuestions: readonly string[] = []): string {
+  const prefix = "Leaving aside follower counts, views, how recently a video was posted, and where the creator is based or a video was posted (the code decides those separately), the cited evidence shows this creator posted about";
+  if (priorQuestions.length === 0) return `${prefix} what this question asks for: "${question}"`;
+  return `${prefix} what this research thread asks for, its questions in order: ${[...priorQuestions, question].map((q) => `"${q}"`).join(", then ")}`;
 }
 
 /** Whether the answer shows close creators: fewer exact creators than the question asked for, or none when it named no number. */

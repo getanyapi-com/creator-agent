@@ -67,6 +67,14 @@ export interface GateRecord {
   call: ClosingCall | null;
 }
 
+/** Next-page cursors of the run's searches, by the key each search tool uses, so a follow-up turn pages on. */
+export interface SavedCursors {
+  search?: Record<string, string>;
+  account?: Record<string, string>;
+  hashtag?: Record<string, string>;
+  photo?: Record<string, string>;
+}
+
 /**
  * The private record of one run: everything as fetched, for debugging and for the server only. A
  * browser never receives it; `toDisplay` builds what a browser may receive.
@@ -90,4 +98,6 @@ export interface RunOutput {
   /** The question's checks as the intake step read them, and the proposals it refused (round 4, F1). */
   intake: Intake;
   gate: GateRecord;
+  /** Absent on runs saved before 2026-12-06. */
+  cursors?: SavedCursors;
 }

@@ -7,6 +7,7 @@ import { callModel } from "../modelCall.ts";
 import { modelBoundUsd, type ModelPrices } from "../modelCost.ts";
 import type { ClosingCall } from "../trace.ts";
 import { PLATFORMS, type Platform } from "../platform.ts";
+import type { PriorSummary } from "../prior.ts";
 import { acceptProposals, type Rejected } from "./accept.ts";
 import { detectQuestionPlatforms, questionPlatforms } from "./platforms.ts";
 
@@ -38,6 +39,12 @@ export interface Intake {
   platforms: Platform[];
 }
 
+/** Added when the question follows an earlier one in its thread, whose read checks and networks come with it. */
+const FOLLOW_UP = `The question follows an earlier one in the same research thread: the input gives previous_question, previous_checks (its limits as the code read them) and previous_platforms, then question. They are data too.
+When question refers back to the earlier one ("find 5 more like those", "same criteria", "narrow those to US"), also list each of previous_checks that still applies, with its kind and value exactly as given and "carried":true instead of a quote. Leave out one the question loosens, drops or replaces ("expand to 100k followers" replaces the follower limit: quote the new one instead). Quote every new limit from question as above.
+For "platforms", keep previous_platforms unless question names other networks or drops one ("try Instagram instead").
+A carried check looks like {"kind":"followers_at_most","value":10000,"carried":true}.`;
+
 export const NO_INTAKE: Intake = { status: "failed", checks: [], wanted: null, rejected: [], call: null, platforms: [...PLATFORMS] };
 
 export interface IntakeModel {
@@ -47,12 +54,14 @@ export interface IntakeModel {
   model: string;
 }
 
-export function intakeRequest(question: string, model: string): ChatRequest {
+/** `prior`: the thread's latest earlier turn, when the question follows one. */
+export function intakeRequest(question: string, model: string, prior: PriorSummary | null = null): ChatRequest {
+  const input = prior ? { previous_question: prior.question, previous_checks: prior.checks.map((c) => ({ kind: c.kind, value: c.value })), previous_platforms: prior.platforms, question } : { question };
   return {
     models: [model],
     messages: [
-      { role: "system", content: INSTRUCTIONS },
-      { role: "user", content: JSON.stringify({ question }) },
+      { role: "system", content: prior ? `${INSTRUCTIONS}\n${FOLLOW_UP}` : INSTRUCTIONS },
+      { role: "user", content: JSON.stringify(input) },
     ],
     maxTokens: MODEL_MAX_TOKENS,
     timeoutMs: MODEL_TIMEOUT_MS,
@@ -63,12 +72,20 @@ export function intakeRequest(question: string, model: string): ChatRequest {
 
 /**
  * One model call proposes the question's checks; the code keeps a proposal only when its quote is in
- * the question and states the same value. The call is reserved in the budget like any other. A reply
+ * the question and states the same value, or, on a follow-up (`prior`, the thread's latest earlier turn), when
+ * it is carried and is one of that turn's read checks. The call is reserved in the budget like any other. A reply
  * that cannot be read, or proposals none of which hold, leave the run on `finish`'s checks; a reply
- * that proposes none means the question states none.
+ * that proposes none means the question states none. A follow-up that names no network keeps the earlier
+ * turn's networks when the reply gives none.
  */
-export async function readQuestionChecks(m: IntakeModel, question: string, startedMs: number, named: Platform[] | null = detectQuestionPlatforms(question)): Promise<Intake> {
-  const request = intakeRequest(question, m.model);
+export async function readQuestionChecks(
+  m: IntakeModel,
+  question: string,
+  startedMs: number,
+  named: Platform[] | null = detectQuestionPlatforms(question),
+  prior: PriorSummary | null = null,
+): Promise<Intake> {
+  const request = intakeRequest(question, m.model, prior);
   const started = Date.now();
   let costUsd = 0;
   let reply: Record<string, unknown> | null;
@@ -79,10 +96,10 @@ export async function readQuestionChecks(m: IntakeModel, question: string, start
   } catch {
     reply = null;
   }
-  const accepted = reply && Array.isArray(reply.checks) ? acceptProposals(question, reply) : null;
+  const accepted = reply && Array.isArray(reply.checks) ? acceptProposals(question, reply, prior?.checks) : null;
   const usable = accepted !== null && (accepted.proposed === 0 || accepted.checks.length > 0);
   const call: ClosingCall = { startedMs, ms: Date.now() - started, costUsd, ok: usable };
-  const platforms = questionPlatforms(named, reply?.platforms);
+  const platforms = questionPlatforms(named, reply?.platforms ?? prior?.platforms);
   if (!accepted || !usable) return { ...NO_INTAKE, rejected: accepted?.rejected ?? [], call, platforms };
   return { status: "read", checks: accepted.checks, wanted: accepted.wanted, rejected: accepted.rejected, call, platforms };
 }

@@ -41,6 +41,11 @@ export interface CreatorRow {
   avatarUrl: string | null;
   hasPublicEmail: boolean;
   sampledVideoIds: string[];
+  /**
+   * True once the creator's recent posts were listed, even when none came back, so a later inspection never
+   * buys the list again; absent on a profile read alone (a finish's lookup) and on rows saved before 2026-12-06.
+   */
+  postsSampled?: boolean;
 }
 
 /**
@@ -140,8 +145,11 @@ export class MemoryEvidenceStore implements EvidenceStore {
     return this.#videos.get(id);
   }
 
+  /** A creator whose posts were once listed stays so: a later profile read never makes them buyable again. */
   putCreator(row: CreatorRow): void {
-    this.#creators.set(creatorKey(row.platform ?? "tiktok", row.handle), { ...row, handle: normalizeHandle(row.handle) });
+    const key = creatorKey(row.platform ?? "tiktok", row.handle);
+    const sampled = row.postsSampled === true || this.#creators.get(key)?.postsSampled === true;
+    this.#creators.set(key, { ...row, handle: normalizeHandle(row.handle), ...(sampled ? { postsSampled: true } : {}) });
   }
 
   getCreator(handle: string, platform: Platform = "tiktok"): CreatorRow | undefined {
@@ -198,15 +206,19 @@ export class MemoryEvidenceStore implements EvidenceStore {
     };
   }
 
-  /** A row saved without `platform` (every run before Instagram) is read as TikTok's. */
+  /** Loads a saved run's evidence into this store; a row saved without `platform` (every run before Instagram) is read as TikTok's. */
+  hydrate(snapshot: EvidenceSnapshot): void {
+    snapshot.videos.forEach((v) => this.putVideo(v));
+    snapshot.creators.forEach((c) => this.putCreator(c));
+    (snapshot.countries ?? []).forEach((c) => this.putCountry(c));
+    snapshot.transcripts.forEach((t) => this.putTranscript(t));
+    snapshot.watches.forEach((w) => this.putWatch(w));
+    (snapshot.comments ?? []).forEach((c) => this.putComments(c));
+  }
+
   static fromSnapshot(snapshot: EvidenceSnapshot): MemoryEvidenceStore {
     const store = new MemoryEvidenceStore();
-    snapshot.videos.forEach((v) => store.putVideo(v));
-    snapshot.creators.forEach((c) => store.putCreator(c));
-    (snapshot.countries ?? []).forEach((c) => store.putCountry(c));
-    snapshot.transcripts.forEach((t) => store.putTranscript(t));
-    snapshot.watches.forEach((w) => store.putWatch(w));
-    (snapshot.comments ?? []).forEach((c) => store.putComments(c));
+    store.hydrate(snapshot);
     return store;
   }
 }
