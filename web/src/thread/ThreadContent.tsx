@@ -5,7 +5,7 @@ import { useRemoveThread } from "@/auth/RemoveThread";
 import { CriteriaLine } from "@/components/CriteriaLine";
 import { formatStamp } from "@/lib/format";
 import type { ThreadView } from "@/data/types";
-import { useReplay } from "@/lib/useReplay";
+import { useRunProgress } from "@/lib/useReplay";
 import { Header } from "@/components/Header";
 import { Notes } from "@/thread/Notes";
 import { WalletStopNote } from "@/thread/WalletStopNote";
@@ -18,7 +18,7 @@ import { WatchPage } from "@/components/watch/WatchPage";
 
 /** A thread as a video wall: the question and short answer on top, then each section of the answer with its creators' proof videos, which play in the watch sidebar. */
 export function ThreadContent({ thread, isAsker }: { thread: ThreadView; isAsker: boolean }) {
-  const replay = useReplay(thread.id, thread.steps);
+  const progress = useRunProgress(thread.steps);
   const [removed, setRemoved] = useState(false);
   const removeThread = useRemoveThread();
   const asked = formatStamp(thread.askedAt);
@@ -40,11 +40,12 @@ export function ThreadContent({ thread, isAsker }: { thread: ThreadView; isAsker
                 <ThreadActions isAsker={isAsker} onRemove={() => removeThread(() => setRemoved(true))} />
               </div>
             </div>
-            <div className="mt-6">
-              <ResearchBar steps={thread.steps} cost={thread.cost} replay={replay} />
+            {/* A finished thread's research is one quiet line under the actions; a live one is a card with room above it. */}
+            <div className={progress.done ? "mt-3" : "mt-6"}>
+              <ResearchBar steps={thread.steps} cost={thread.cost} progress={progress} />
             </div>
             {thread.walletStop !== null && <WalletStopNote stop={thread.walletStop} />}
-            {replay.done && (
+            {progress.done && (
               <>
                 <AnswerText sentences={thread.answer} implied={thread.finishedBy === "unconfirmed" ? "limit" : undefined} className="mt-8 max-w-3xl sm:text-lead" />
                 <CriteriaLine text={thread.criteriaLine} className="mt-4 max-w-3xl" />

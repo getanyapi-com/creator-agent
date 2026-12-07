@@ -32,9 +32,6 @@ async function shoot(id: string, label: string): Promise<void> {
       const context = await browser.newContext({ ...device, colorScheme: theme });
       const page = await context.newPage();
       await page.goto(`${BASE}${id === "home" ? "/" : `/t/${id}`}`);
-      const skip = page.getByRole("button", { name: "Skip to answer" });
-      // A click before hydration does nothing, so it is repeated until the replay has ended.
-      while (await skip.isVisible()) await skip.click();
       await page.waitForFunction(() => [...document.images].every((image) => image.complete));
       await page.evaluate(async () => {
         await document.fonts.ready;

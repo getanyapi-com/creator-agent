@@ -2,6 +2,7 @@
 const COMPACT = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
 const WHOLE = new Intl.NumberFormat("en-US");
 const DAY = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+const SHORT_DAY = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 const STAMP = new Intl.DateTimeFormat("en-US", {
   month: "short",
   day: "numeric",
@@ -43,6 +44,11 @@ export function formatDay(utcSeconds: number | null): string | null {
   return utcSeconds === null ? null : DAY.format(new Date(utcSeconds * 1000));
 }
 
+/** A day without its year, "Nov 18", for tight rows. */
+export function formatShortDay(utcSeconds: number | null): string | null {
+  return utcSeconds === null ? null : SHORT_DAY.format(new Date(utcSeconds * 1000));
+}
+
 export function formatStamp(iso: string | null): string | null {
   if (iso === null) return null;
   const date = new Date(iso);
@@ -58,6 +64,11 @@ export function formatDuration(ms: number | null): string | null {
 
 export function formatRatio(ratio: number): string {
   return `${ratio >= 10 ? Math.round(ratio) : ratio.toFixed(1)}x`;
+}
+
+export function formatPostsPerWeek(value: number | null): string | null {
+  if (value === null) return null;
+  return value >= 10 ? `${Math.round(value)}/wk` : `${value.toFixed(1)}/wk`;
 }
 
 export function plural(count: number, one: string, many = `${one}s`): string {

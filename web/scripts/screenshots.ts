@@ -51,9 +51,6 @@ async function capture(browser: Browser, base: string) {
       for (const target of ["home", ...THREADS]) {
         const route = target === "home" ? "/" : `/t/${target}`;
         await page.goto(`${base}${route}`);
-        if (target !== "home") {
-          await page.getByRole("button", { name: "Skip to answer" }).click();
-        }
         // A full-page capture starts from the top so the sticky dev bar sits there.
         await page.evaluate(async () => {
           await document.fonts.ready;
