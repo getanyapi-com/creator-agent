@@ -44,16 +44,16 @@ export function VideoStrip({ videos, heading, reason }: Props) {
               {(onMedia) => (
                 <>
                   {playsHere && video.kind !== "photo" && <PlayGlyph size={28} />}
-                  {video.kind === "photo" && (
-                    <span className={`absolute top-1.5 left-1.5 inline-flex items-center gap-0.5 rounded-control px-1 text-mono leading-tight font-medium ${onMedia ? "bg-media-chip text-media-fg" : "bg-accent-soft text-accent-text"}`}>
-                      <Images size={10} aria-hidden />
-                      Slideshow
-                    </span>
-                  )}
                   {onMedia && <PlatformMark platform={video.platform} size={11} className="absolute top-1.5 right-1.5 text-media-fg opacity-80" />}
                   <span
                     className={`absolute inset-x-0 bottom-0 p-1.5 text-mono leading-tight ${onMedia ? "bg-linear-to-t from-scrim to-scrim-clear pt-5 text-media-fg" : ""}`}
                   >
+                    {video.kind === "photo" && (
+                      <span className={`mb-1 inline-flex items-center gap-0.5 rounded-control px-1 text-mono leading-tight font-medium ${onMedia ? "bg-media-chip text-media-fg" : "bg-accent-soft text-accent-text"}`}>
+                        <Images size={10} aria-hidden />
+                        Slideshow
+                      </span>
+                    )}
                     {video.creator !== "" && <span className="block truncate font-medium">@{video.creator}</span>}
                     {/* A video named by id only has no maker or views to show. */}
                     <span className={`block truncate font-mono ${onMedia ? "" : "text-fg-muted"}`}>{video.views === null ? `On ${platformName(video.platform)}` : `${formatCount(video.views)} views`}</span>

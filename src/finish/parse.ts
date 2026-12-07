@@ -65,10 +65,19 @@ function strings(value: unknown): string[] {
   return Array.isArray(value) ? value.map(text).filter(Boolean) : [];
 }
 
-const handleOf = (value: unknown): string => text(value).replace(/^@/, "").toLowerCase();
+/** The prompt writes creators as tt:@handle and ig:@handle; the model copies that into `finish`. */
+const PREFIX = /^(tt|ig):/i;
 
-/** The network named, else the proof video's: "reel:<shortcode>" is Instagram, digits TikTok. */
-const platformOf = (raw: Raw): Platform => PLATFORMS.find((p) => p === raw.platform) ?? videoPlatform(text(raw.proof_video_id));
+const handleOf = (value: unknown): string => text(value).replace(PREFIX, "").replace(/^@/, "").toLowerCase();
+
+const prefixPlatform = (handle: string): Platform | undefined => {
+  const prefix = PREFIX.exec(handle)?.[1]?.toLowerCase();
+  return prefix === "ig" ? "instagram" : prefix === "tt" ? "tiktok" : undefined;
+};
+
+/** The network named, else the handle's prefix, else the proof video's: "reel:<shortcode>" is Instagram, digits TikTok. */
+const platformOf = (raw: Raw): Platform =>
+  PLATFORMS.find((p) => p === raw.platform) ?? prefixPlatform(text(raw.handle)) ?? videoPlatform(text(raw.proof_video_id));
 
 function criterion(raw: Raw): FinishCriterion {
   const state = text(raw.state).toLowerCase() as CriterionState;
