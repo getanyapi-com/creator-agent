@@ -27,17 +27,19 @@ export interface ThreadContentProps {
   onFollowUpStarted?: () => void;
 }
 
-/** A thread as a video wall: the question, then each turn's reply with its creators' proof videos, which play in the watch sidebar; the asker's follow-up box last. */
+/** A thread as a video wall: the question, then each turn's reply with its creators' proof videos, which play in the watch sidebar; the asker's follow-up dock pinned to the bottom. */
 export function ThreadContent({ thread, followUps = [], rootLiveElapsedMs = null, isAsker, canFollowUp = false, onFollowUpStarted = () => undefined }: ThreadContentProps) {
   const [removed, setRemoved] = useState(false);
   const removeThread = useRemoveThread();
   const asked = formatStamp(thread.askedAt);
   const turns = [thread, ...followUps.map((f) => f.thread)];
   const running = [rootLiveElapsedMs, ...followUps.map((f) => f.liveElapsedMs)].filter((ms) => ms !== null).length;
+  const showDock = !removed && canFollowUp && isAsker && running === 0;
+  const latestTurn = turns.at(-1) ?? thread;
   return (
     <WatchPage turns={turns} settledTurns={turns.length - running}>
       <Header showNewQuestion />
-      <main className="mx-auto max-w-6xl px-4 pb-24 sm:px-6">
+      <main className={`mx-auto max-w-6xl px-4 sm:px-6 ${showDock ? "pb-12" : "pb-24"}`}>
         {removed ? (
           <p className="mt-10 rounded-card border bg-surface p-4">You removed this thread. It is no longer public.</p>
         ) : (
@@ -56,10 +58,10 @@ export function ThreadContent({ thread, followUps = [], rootLiveElapsedMs = null
             {followUps.map((turn) => (
               <FollowUp key={turn.thread.id} turn={turn} />
             ))}
-            {canFollowUp && isAsker && running === 0 && <FollowUpBox rootId={thread.id} rootTier={thread.tier} onStarted={onFollowUpStarted} />}
           </>
         )}
       </main>
+      {showDock && <FollowUpBox rootId={thread.id} rootTier={thread.tier} latestTurn={latestTurn} onStarted={onFollowUpStarted} />}
     </WatchPage>
   );
 }

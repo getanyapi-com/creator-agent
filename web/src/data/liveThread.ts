@@ -40,6 +40,7 @@ export function liveThread(run: LiveRun): ThreadView {
     cost: { limitUsd: run.limitUsd, totalUsd: spentUsd, dataCalls: null, modelTurns: steps.filter((s) => s.kind === "think").length, wallMs: run.wallMs },
     steps,
     evidence: {},
+    followUps: [],
   };
 }
 

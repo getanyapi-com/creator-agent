@@ -144,5 +144,6 @@ export function toThread({ id, askedAt, tier, walletStop, display: d, media, evi
     cost: { limitUsd: d.cost.limitUsd, totalUsd: d.cost.totalUsd, dataCalls: d.cost.dataCalls, modelTurns: d.cost.modelTurns, wallMs: d.cost.wallMs },
     steps: replaySteps(d.steps, d.cost.totalUsd),
     evidence: ctx.evidence,
+    followUps: d.followUps ?? [],
   };
 }

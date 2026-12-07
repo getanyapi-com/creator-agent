@@ -147,6 +147,12 @@ export const FINISH_TOOL = tool(
     },
     assumptions: { type: "array", items: { type: "string" } },
     limits_note: { type: "string", description: "What you could not check or find, in plain words." },
+    follow_ups: {
+      type: "array",
+      description:
+        "Two or three short, specific follow-up questions the user might ask next based on what you found (checking another network, reading comments on a standout post, digging into a brand or format you saw, or adjusting a limit). Keep each concise. Never include contact details, links, or handles you did not see.",
+      items: { type: "string" },
+    },
   },
   ["answer", "creators"],
 );

@@ -46,5 +46,6 @@ export function forcedFinish(store: EvidenceStore, reason: string, nowSec: numbe
     limits_note: "",
     labels: Object.fromEntries(splitSentences(answer).map((t) => [t, "limit" as const])),
     codeSentences: [],
+    followUps: [],
   };
 }

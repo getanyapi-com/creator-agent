@@ -110,4 +110,6 @@ export interface Answer {
   sentenceLabels: Record<string, SentenceLabel>;
   /** Sentences of the direct answer the code wrote after the closing check cut the answer (round 5); absent on runs saved before. */
   codeSentences?: string[];
+  /** Next questions the agent suggests, each free of contacts and unseen handles; empty on a forced or unconfirmed answer, absent on runs saved before. */
+  followUps?: string[];
 }

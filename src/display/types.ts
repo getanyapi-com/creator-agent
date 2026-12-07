@@ -47,6 +47,8 @@ export interface DisplayRun {
   cost: DisplayCost;
   /** Which contact gate ran: the model scan, or only the pattern cleaner (captions and excerpts then omitted). */
   gate: "model" | "patterns";
+  /** Next questions the agent suggests, past the contact gate; absent when it suggested none. */
+  followUps?: string[];
 }
 
 /**

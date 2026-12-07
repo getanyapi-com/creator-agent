@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -6,6 +6,7 @@ import { expect, test, vi } from "vitest";
 import { changesStill, type LiveRun } from "@/data/live";
 import { liveTurns } from "@/data/liveThread";
 import type { DisplayRun } from "@/server/live/displayTypes";
+import { buildIcebreakers } from "@/thread/icebreakers";
 import { ThreadContent } from "@/thread/ThreadContent";
 
 // The page renders outside Next's router and Clerk here; the header (account and wallet buttons) is not under check.
@@ -88,4 +89,27 @@ test("the follow-up box is the asker's alone, once every turn has stopped", () =
   expect(asker).toContain("Counts as 1 free question. This thread is public. Follow-ups here are public too.");
   expect(asker).not.toContain("Watching reels...");
   expect(page(settled, false)).not.toContain("Follow up with Potato");
+});
+
+/** A pill's label as the server markup writes it. */
+const escaped = (label: string): string => label.replace(/&/g, "&amp;").replace(/'/g, "&#x27;").replace(/"/g, "&quot;");
+
+test("the agent's own follow-up suggestions are the pills; a turn without them gets the code's", () => {
+  const suggested = ["Expand to 50k followers", "Read the comments on the top post", "Check Instagram for the same hook"];
+  const withThem = page(turn({ display: { ...display, followUps: suggested } }), true);
+  for (const q of suggested) expect(withThem).toContain(`title="${q}"`);
+  const fallback = buildIcebreakers(liveTurns(turn({}))[0]!.thread);
+  expect(fallback.length).toBeGreaterThan(0);
+  expect(liveTurns(turn({}))[0]!.thread.followUps).toEqual([]);
+  const without = page(turn({}), true);
+  for (const item of fallback) expect(without).toContain(escaped(item.label));
+  for (const item of fallback) expect(withThem).not.toContain(`title="${escaped(item.prompt)}"`);
+});
+
+test("only the chosen dock ships: no design variant or dock switch is left in the source", () => {
+  const root = path.join(process.cwd(), "src");
+  const files = readdirSync(root, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && /\.tsx?$/.test(f.name));
+  const names = /\b(DockA|DockB|DockC|DockD|DOCK_VARIANTS|DockVariant|DEFAULT_DOCK)\b|thread\/followup/;
+  const hits = files.filter((f) => names.test(readFileSync(path.join(f.parentPath, f.name), "utf8"))).map((f) => f.name);
+  expect(hits).toEqual([]);
 });

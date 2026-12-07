@@ -18,5 +18,5 @@ export function isEmptyAnswer(a: Answer): boolean {
 export function nothingConfirmed(a: Answer, costs: Costs): Answer {
   const text = `The research finished, but nothing it found could be confirmed, so there is no answer to show. It spent ${formatUsd(costs.totalUsd)} of the ${formatUsd(costs.limitUsd)} limit.`;
   const labels = Object.fromEntries(splitSentences(text).map((t) => [t, "limit" as const]));
-  return { ...a, directAnswer: text, finishedBy: "unconfirmed", sentenceLabels: { ...a.sentenceLabels, ...labels } };
+  return { ...a, directAnswer: text, finishedBy: "unconfirmed", followUps: [], sentenceLabels: { ...a.sentenceLabels, ...labels } };
 }

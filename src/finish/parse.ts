@@ -48,6 +48,8 @@ export interface FinishArgs {
   labels: Record<string, SentenceLabel>;
   /** Sentences of `answer` the code wrote after the closing check (round 5); never model text. */
   codeSentences: string[];
+  /** Next questions the agent suggests; validation drops any with a contact detail or a creator not in the evidence. */
+  followUps: string[];
 }
 
 type Raw = Record<string, unknown>;
@@ -63,6 +65,16 @@ function list(value: unknown): Raw[] {
 
 function strings(value: unknown): string[] {
   return Array.isArray(value) ? value.map(text).filter(Boolean) : [];
+}
+
+/** The follow-up suggestions the schema asks for: two or three, short; longer ones are dropped, repeats kept once. */
+const FOLLOW_UPS = 3;
+const FOLLOW_UP_CHARS = 140;
+
+function followUps(value: unknown): string[] {
+  const short = strings(value).filter((q) => q.length <= FOLLOW_UP_CHARS);
+  const unique = short.filter((q, i) => short.findIndex((o) => o.toLowerCase() === q.toLowerCase()) === i);
+  return unique.slice(0, FOLLOW_UPS);
 }
 
 /** The prompt writes creators as tt:@handle and ig:@handle; the model copies that into `finish`. */
@@ -112,6 +124,7 @@ export function parseFinish(raw: Raw): FinishArgs {
     excluded: NONE_EXCLUDED,
     labels: {},
     codeSentences: [],
+    followUps: followUps(raw.follow_ups),
   };
 }
 

@@ -105,5 +105,6 @@ export function renderAnswer(input: RenderInput): Answer {
     droppedClaims: input.dropped,
     sentenceLabels: { ...args.labels, ...Object.fromEntries(country.map((t) => [t, "limit" as const])) },
     codeSentences: args.codeSentences,
+    followUps: args.followUps,
   };
 }

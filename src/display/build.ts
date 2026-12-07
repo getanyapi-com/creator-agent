@@ -158,6 +158,7 @@ export function buildDisplay(run: RunOutput, clean: Cleaner): DisplayRun {
   const limits = clean("model", a.limitsNote);
   const creators = a.creators.map((c) => creator(b, c));
   const byCreator = new Map(creators.map((c) => [creatorKey(c.platform ?? "tiktok", c.handle), c]));
+  const followUps = (a.followUps ?? []).map((q) => clean("excerpt", q)?.trim() ?? "").filter((q) => q && !q.includes(CONTACT_PLACEHOLDER));
   return {
     question: clean("question", a.question) ?? "",
     answer: sentences(b, a.directAnswer),
@@ -186,6 +187,7 @@ export function buildDisplay(run: RunOutput, clean: Cleaner): DisplayRun {
       wallMs: run.wallMs,
     },
     gate: run.gate.path,
+    ...(followUps.length ? { followUps } : {}),
   };
 }
 

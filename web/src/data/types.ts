@@ -140,6 +140,8 @@ export interface ThreadView {
   cost: CostView;
   steps: ReplayStep[];
   evidence: Record<string, EvidenceView>;
+  /** Next questions the agent suggested, past the contact gate; empty on a turn saved before or one it did not finish. */
+  followUps: string[];
 }
 
 /** A creator as the front page shows them: who, their face, and the cover of the video that proves it. */

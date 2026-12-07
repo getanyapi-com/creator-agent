@@ -1,4 +1,6 @@
 import type { DroppedClaim } from "../answer.ts";
+import { CONTACT_PLACEHOLDER } from "../contacts.ts";
+import { cleanUserText } from "../modelText.ts";
 import type { EvidenceStore } from "../evidence.ts";
 import { creatorKey, type Platform } from "../platform.ts";
 import { applyChecks, type Removed } from "./applyChecks.ts";
@@ -92,8 +94,24 @@ export function validateFinish(store: EvidenceStore, args: FinishArgs, run: RunF
     limits_note: textCheck("limits_note", args.limits_note),
     labels: args.labels,
     codeSentences: args.codeSentences,
+    followUps: args.followUps.filter((q) => suggestable(q, rules.handles)),
   };
   return { failures, notes: closeFound.notes, kept };
+}
+
+/** A link in a suggestion: "Find more like https://www.tiktok.com/@ghost" names a creator the mention check cannot see. */
+const LINK = /\b(?:https?:\/\/|www\.)/i;
+
+/** A mention as `MENTION` reads it, but from one character, so "@x" of an unseen creator is caught too. */
+const SUGGESTED_MENTION = /(?<![\w@/])@([A-Za-z0-9._]{0,29}[A-Za-z0-9_])(?![\w]|\.\w)/g;
+
+/**
+ * A follow-up suggestion is a question, not a claim, so it may hold numbers ("Expand to 50k followers"). One
+ * with a contact detail, or naming a creator not in the evidence, is dropped; the finish is never sent back for it.
+ */
+function suggestable(question: string, handles: ReadonlySet<string>): boolean {
+  if (question.includes(CONTACT_PLACEHOLDER) || LINK.test(question) || cleanUserText(question, handles).removed > 0) return false;
+  return [...question.matchAll(SUGGESTED_MENTION)].every((m) => handles.has((m[1] ?? "").toLowerCase()));
 }
 
 /**
