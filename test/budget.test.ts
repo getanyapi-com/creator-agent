@@ -169,8 +169,8 @@ describe("readPublishedPrices", () => {
   });
 
   it("throws when a pinned source is not published", async () => {
-    const unpublished = (endpoint: Endpoint) => (endpoint === "tiktok.video" ? [] : shifted(0)(endpoint));
-    await expect(readPublishedPrices("k", catalog(unpublished))).rejects.toThrow(/tiktok\.video: source .* is not published/);
+    const unpublished = (endpoint: Endpoint) => (endpoint === "tiktok.profile_videos" ? [] : shifted(0)(endpoint));
+    await expect(readPublishedPrices("k", catalog(unpublished))).rejects.toThrow(/tiktok\.profile_videos: source .* is not published/);
   });
 
   it("throws when the catalog does not answer", async () => {

@@ -10,7 +10,7 @@ import { INSTAGRAM_SHORTCODE, isValidInstagramHandle } from "../platform.ts";
  * were not seen to use.
  */
 
-const PAGE = /^https:\/\/www\.tiktok\.com\/@[a-z0-9._]{2,24}(?:\/video\/\d{1,30})?$/;
+const PAGE = /^https:\/\/www\.tiktok\.com\/@[a-z0-9._]{2,24}(?:\/(?:video|photo)\/\d{1,30})?$/;
 const INSTAGRAM_PAGE = /^https:\/\/www\.instagram\.com\/(?:reel\/([^/]+)|([^/]+))\/$/;
 
 /**

@@ -47,10 +47,24 @@ export function mediaLink(value: unknown): string | null {
   return typeof value === "string" && isMediaUrl(value) ? value : null;
 }
 
+/** The objects in a response's list; anything else in it is dropped. */
+export function rowObjects(rows: unknown): Raw[] {
+  return Array.isArray(rows) ? rows.filter((r): r is Raw => typeof r === "object" && r !== null) : [];
+}
+
 /** The list of rows in an AnyAPI listing response (`data.videos`). */
 export function listRows(data: Raw | null): Raw[] {
-  const rows = data?.videos;
-  return Array.isArray(rows) ? rows.filter((r): r is Raw => typeof r === "object" && r !== null) : [];
+  return rowObjects(data?.videos);
+}
+
+/** The videos in a `tiktok.hashtag_videos` response (`data.items`). */
+export function hashtagListRows(data: Raw | null): Raw[] {
+  return rowObjects(data?.items);
+}
+
+/** The slideshows in a `tiktok.search_photos` response (`data.posts`). */
+export function photoListRows(data: Raw | null): Raw[] {
+  return rowObjects(data?.posts);
 }
 
 /**
@@ -81,6 +95,40 @@ export function toVideoRow(raw: Raw, foundBy: string | null, contacts: ContactSt
     foundBy: foundBy ? [foundBy] : [],
     image: mediaLink(raw.image),
   };
+}
+
+/**
+ * A `tiktok.hashtag_videos` row as evidence, found by `#<hashtag>`. It names its fields apart from the other
+ * listings (`text`, `playCount`...); its video file link is not kept, as nothing reads it.
+ */
+export function toHashtagVideoRow(raw: Raw, hashtag: string, contacts: ContactStore): VideoRow | null {
+  const listed = { id: raw.id, authorHandle: raw.authorHandle, caption: raw.text, views: raw.playCount, likes: raw.likeCount, comments: raw.commentCount, shares: raw.shareCount, saves: raw.collectCount };
+  return toVideoRow({ ...listed, createdUtc: raw.createdUtc, durationSeconds: raw.durationSeconds, hashtags: raw.hashtags, image: raw.image }, `#${hashtag}`, contacts);
+}
+
+/** The slide image links of a slideshow, in order; a link off TikTok's media hosts is dropped. */
+function slideLinks(images: unknown): string[] {
+  return rowObjects(images)
+    .map((img) => mediaLink(img.image))
+    .filter((url): url is string => url !== null);
+}
+
+/** The slide image links in a `tiktok.photos` response (`data.images`); they expire within hours. */
+export function extractSlideUrls(data: Raw | null): string[] {
+  return slideLinks(data?.images);
+}
+
+/**
+ * A `tiktok.search_photos` row as a photo slideshow's evidence, with its slide links for watching it this run.
+ * Its own title and caption read as one caption; its cover is the first slide.
+ */
+export function toPhotoPostRow(raw: Raw, foundBy: string | null, contacts: ContactStore): { row: VideoRow; slideUrls: string[] } | null {
+  const parts = [...new Set([str(raw.title).trim(), str(raw.caption).trim()].filter((t) => t !== ""))];
+  const counts = { views: raw.views, likes: raw.likes, comments: raw.comments, shares: raw.shares, saves: raw.saves };
+  const base = toVideoRow({ id: raw.id, author: raw.author, caption: parts.join(" - "), ...counts, createdUtc: raw.createdUtc, hashtags: raw.hashtags }, foundBy, contacts);
+  if (base === null) return null;
+  const slideUrls = slideLinks(raw.images);
+  return { row: { ...base, kind: "photo", url: videoUrl("tiktok", base.author, base.id, "photo"), image: slideUrls[0] ?? null }, slideUrls };
 }
 
 /**

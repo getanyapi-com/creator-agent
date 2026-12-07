@@ -3,6 +3,9 @@ export type Platform = "tiktok" | "instagram";
 
 export const PLATFORMS: readonly Platform[] = ["tiktok", "instagram"];
 
+/** A TikTok post is a video or a photo slideshow; every Instagram reel is a video. */
+export type MediaKind = "video" | "photo";
+
 export function normalizeHandle(handle: string): string {
   return handle.trim().replace(/^@/, "").toLowerCase();
 }
@@ -44,9 +47,9 @@ export function profileUrl(platform: Platform, handle: string): string {
   return platform === "instagram" ? `https://www.instagram.com/${h}/` : `https://www.tiktok.com/@${h}`;
 }
 
-/** A video's page, built by the code from a checked handle and id; an Instagram id must be "reel:<shortcode>". */
-export function videoUrl(platform: Platform, author: string, id: string): string {
-  if (platform === "tiktok") return `https://www.tiktok.com/@${author}/video/${id}`;
+/** A post's page, built by the code from a checked handle and id; an Instagram id must be "reel:<shortcode>". */
+export function videoUrl(platform: Platform, author: string, id: string, kind: MediaKind = "video"): string {
+  if (platform === "tiktok") return `https://www.tiktok.com/@${author}/${kind === "photo" ? "photo" : "video"}/${id}`;
   const shortcode = instagramShortcode(id);
   if (shortcode === null) throw new Error(`not an Instagram reel id: ${id}`);
   return `https://www.instagram.com/reel/${shortcode}/`;

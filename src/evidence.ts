@@ -1,4 +1,4 @@
-import { creatorKey, normalizeHandle, type Platform } from "./platform.ts";
+import { creatorKey, normalizeHandle, videoUrl, type MediaKind, type Platform } from "./platform.ts";
 
 /**
  * Evidence rows: what the code fetched, cleaned of contact details. Every claim must point at one. A row
@@ -8,6 +8,8 @@ export interface VideoRow {
   platform?: Platform;
   /** Digits on TikTok, "reel:<shortcode>" on Instagram, so the two never collide. */
   id: string;
+  /** A TikTok photo slideshow is "photo"; absent means a video, as on every row saved before slideshows. */
+  kind?: MediaKind;
   author: string;
   url: string;
   views: number | null;
@@ -57,6 +59,19 @@ export interface TranscriptRow {
   text: string | null;
 }
 
+export interface CommentItem {
+  /** Unknown when the network did not report it. */
+  likes: number | null;
+  text: string;
+}
+
+/** Comments sampled from one post, cleaned of contact details; `sampled` is how many were read before keeping these. */
+export interface CommentsRow {
+  videoId: string;
+  sampled: number;
+  comments: CommentItem[];
+}
+
 export interface Observation {
   at: string;
   what: string;
@@ -80,6 +95,8 @@ export interface EvidenceSnapshot {
   countries?: CountryRow[];
   transcripts: TranscriptRow[];
   watches: WatchRow[];
+  /** Absent on runs saved before 2026-12-06. */
+  comments?: CommentsRow[];
 }
 
 /**
@@ -97,6 +114,8 @@ export interface EvidenceStore {
   getTranscript(videoId: string): TranscriptRow | undefined;
   putWatch(row: WatchRow): void;
   getWatch(videoId: string): WatchRow | undefined;
+  putComments(row: CommentsRow): void;
+  getComments(videoId: string): CommentsRow | undefined;
   videosBy(handle: string, platform?: Platform): VideoRow[];
   snapshot(): EvidenceSnapshot;
 }
@@ -107,6 +126,7 @@ export class MemoryEvidenceStore implements EvidenceStore {
   readonly #countries = new Map<string, CountryRow>();
   readonly #transcripts = new Map<string, TranscriptRow>();
   readonly #watches = new Map<string, WatchRow>();
+  readonly #comments = new Map<string, CommentsRow>();
 
   /** Keeps the newest non-empty value of each field and every query that found the video. */
   putVideo(row: VideoRow): VideoRow {
@@ -154,6 +174,14 @@ export class MemoryEvidenceStore implements EvidenceStore {
     return this.#watches.get(videoId);
   }
 
+  putComments(row: CommentsRow): void {
+    this.#comments.set(row.videoId, row);
+  }
+
+  getComments(videoId: string): CommentsRow | undefined {
+    return this.#comments.get(videoId);
+  }
+
   videosBy(handle: string, platform: Platform = "tiktok"): VideoRow[] {
     const h = normalizeHandle(handle);
     return [...this.#videos.values()].filter((v) => v.author === h && (v.platform ?? "tiktok") === platform);
@@ -166,6 +194,7 @@ export class MemoryEvidenceStore implements EvidenceStore {
       countries: [...this.#countries.values()],
       transcripts: [...this.#transcripts.values()],
       watches: [...this.#watches.values()],
+      comments: [...this.#comments.values()],
     };
   }
 
@@ -177,10 +206,15 @@ export class MemoryEvidenceStore implements EvidenceStore {
     (snapshot.countries ?? []).forEach((c) => store.putCountry(c));
     snapshot.transcripts.forEach((t) => store.putTranscript(t));
     snapshot.watches.forEach((w) => store.putWatch(w));
+    (snapshot.comments ?? []).forEach((c) => store.putComments(c));
     return store;
   }
 }
 
+/**
+ * A post once seen as a photo slideshow stays one: a later listing that does not say so (a profile's videos)
+ * never turns it back into a video, and its link is rebuilt from the merged kind so the two always agree.
+ */
 function mergeVideo(old: VideoRow, next: VideoRow): VideoRow {
   const merged: VideoRow = { ...old };
   for (const key of Object.keys(next) as (keyof VideoRow)[]) {
@@ -190,5 +224,7 @@ function mergeVideo(old: VideoRow, next: VideoRow): VideoRow {
     }
   }
   merged.foundBy = [...new Set([...old.foundBy, ...next.foundBy])];
+  if (old.kind === "photo" || next.kind === "photo") merged.kind = "photo";
+  merged.url = videoUrl(merged.platform ?? "tiktok", merged.author, merged.id, merged.kind ?? "video");
   return merged;
 }

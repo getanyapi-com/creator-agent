@@ -1,14 +1,33 @@
 import type { ContactStore } from "./contactStore.ts";
 import type { Contact } from "./contacts.ts";
 import type { CreatorRow, VideoRow } from "./evidence.ts";
-import { bool, followers, hashtags, mediaLink, num, profileLink, str, type Raw } from "./ingest.ts";
+import { bool, followers, hashtags, mediaLink, num, profileLink, rowObjects, str, type Raw } from "./ingest.ts";
 import { INSTAGRAM_SHORTCODE, instagramReelId, validHandleFor, videoUrl } from "./platform.ts";
 import { cleanText } from "./untrusted.ts";
 
 /** The reels in an Instagram listing response (`instagram.reels_search`, `instagram.user_reels`: `data.reels`). */
 export function instagramListRows(data: Raw | null): Raw[] {
-  const rows = data?.reels;
-  return Array.isArray(rows) ? rows.filter((r): r is Raw => typeof r === "object" && r !== null) : [];
+  return rowObjects(data?.reels);
+}
+
+/** The posts in an `instagram.hashtag_top_posts` response (`data.posts`). */
+export function instagramHashtagRows(data: Raw | null): Raw[] {
+  return rowObjects(data?.posts);
+}
+
+/**
+ * Whether a hashtag's top post is a reel: Instagram labels it `clips`, or, when the label is not reported, it
+ * carries a video. A photo, a carousel or any other labelled post is not one, and never goes in a reel's player.
+ */
+function isReel(raw: Raw): boolean {
+  if (raw.productType === "clips") return true;
+  const hasVideo = Array.isArray(raw.media) && raw.media.some((m: unknown) => typeof m === "object" && m !== null && (m as Raw).type === "video");
+  return (raw.productType === null || raw.productType === undefined) && hasVideo;
+}
+
+/** An `instagram.hashtag_top_posts` reel as evidence, found by `#<hashtag>`; null for a post that is not a reel. */
+export function toInstagramHashtagRow(raw: Raw, hashtag: string, contacts: ContactStore): { row: VideoRow; videoUrl: string | null } | null {
+  return isReel(raw) ? toInstagramReelRow(raw, `#${hashtag}`, contacts) : null;
 }
 
 /** The first media item of a `user_reels` row, which carries its cover (`url`) and its file (`videoUrl`). */

@@ -15,9 +15,9 @@ const CALL_ID = /^[A-Za-z0-9_-]+$/;
 /** A TikTok or Instagram handle in a declared `handle` field is an identifier the tools validate, not free text. */
 const HANDLE_FIELD = /^@?[A-Za-z0-9._]{1,30}$/;
 const NUMERIC = /^\s*\d+(?:\.\d+)?\s*$/;
-const TIKTOK_VIDEO_URL = /^https:\/\/(?:www\.|m\.)?tiktok\.com\/@[A-Za-z0-9._]{2,24}\/video\/\d{1,30}$/;
+const TIKTOK_VIDEO_URL = /^https:\/\/(?:www\.|m\.)?tiktok\.com\/@[A-Za-z0-9._]{2,24}\/(?:video|photo)\/\d{1,30}$/;
 const INSTAGRAM_REEL_URL = /^https:\/\/(?:www\.)?instagram\.com\/(?:reel|reels|p)\/([^/]+)\/?$/;
-/** Fields that hold one video id each; `evidence_id` may also name a transcript or a watch (`t:`, `w:`). */
+/** Fields that hold one video id each; `evidence_id` may also name a transcript, a watch or sampled comments (`t:`, `w:`, `c:`). */
 const VIDEO_ID_FIELDS = new Set(["proof_video_id", "video_id", "video_ids"]);
 /** A creator named with its network ("ig:@ann", "tt:@ann"), which the cleaner would read as a messenger handle. */
 const NETWORK_HANDLE = /^(?:tt|ig):@[A-Za-z0-9._]{1,30}$/i;
@@ -37,7 +37,7 @@ function isIdentifier(key: string, v: string): boolean {
   if (key === "platform") return v === "tiktok" || v === "instagram";
   if (VIDEO_ID_FIELDS.has(key)) return isVideoId(v);
   if (key === "members") return isVideoId(v) || NETWORK_HANDLE.test(v);
-  if (key === "evidence_id") return isVideoId(v.replace(/^[tw]:/, "")) || NETWORK_HANDLE.test(v);
+  if (key === "evidence_id") return isVideoId(v.replace(/^[twc]:/, "")) || NETWORK_HANDLE.test(v);
   if (key !== "video") return false;
   const reel = INSTAGRAM_REEL_URL.exec(v);
   return isVideoId(v) || TIKTOK_VIDEO_URL.test(v) || (reel?.[1] !== undefined && INSTAGRAM_SHORTCODE.test(reel[1]));

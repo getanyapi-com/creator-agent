@@ -67,7 +67,7 @@ const BARE_HANDLE = String.raw`${NOT_ADDRESS}[A-Za-z0-9._]{3,30}`;
  * point, dot operators and the katakana and half-width middle dots (round 4, F2).
  */
 const PHONE_SEP = String.raw`[\s()./\p{Pd}\u2212\u00B7\u2022\u2027\u2219\u22C5\u30FB\uFF65]`;
-const TIKTOK_LINK = /https:\/\/(?:www\.|m\.)?tiktok\.com\/@[A-Za-z0-9._]{2,24}(?:\/video\/\d+)?(?![\w/.])/gi;
+const TIKTOK_LINK = /https:\/\/(?:www\.|m\.)?tiktok\.com\/@[A-Za-z0-9._]{2,24}(?:\/(?:video|photo)\/\d+)?(?![\w/.])/gi;
 /** A link to one Instagram reel or post, as people paste it; kept only where `keepReelLinks` asks. */
 const INSTAGRAM_REEL_LINK = /https:\/\/(?:www\.)?instagram\.com\/(?:reel|reels|p)\/[A-Za-z0-9_-]{4,40}\/?(?![\w/.-])/gi;
 /** A reel's id as the run writes it, "reel:<shortcode>" ("reel:DX-1234567" holds no phone number); kept where `keepReelLinks` asks. */

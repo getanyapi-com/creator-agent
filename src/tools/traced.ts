@@ -34,6 +34,11 @@ export function recordingStore(store: EvidenceStore, fetched: Set<string>): Evid
       fetched.add(`w:${row.videoId}`);
     },
     getWatch: (videoId) => store.getWatch(videoId),
+    putComments: (row) => {
+      store.putComments(row);
+      fetched.add(`c:${row.videoId}`);
+    },
+    getComments: (videoId) => store.getComments(videoId),
     videosBy: (handle, platform) => store.videosBy(handle, platform),
     snapshot: () => store.snapshot(),
   };
