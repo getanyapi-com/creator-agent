@@ -3,6 +3,7 @@ import { runAgent } from "../src/agent.ts";
 import { Budget } from "../src/budget.ts";
 import { MemoryContactStore } from "../src/contactStore.ts";
 import { toDisplay } from "../src/display/build.ts";
+import type { DisplayRun } from "../src/display/types.ts";
 import { revealContact } from "../src/display/reveal.ts";
 import type { CreatorRow, EvidenceSnapshot, VideoRow } from "../src/evidence.ts";
 import type { Check } from "../src/finish/checks.ts";
@@ -43,6 +44,7 @@ const TURN_1: PriorSummary = {
   question: "Find US study app creators under 10,000 followers",
   answerText: "@ann fits.",
   creators: [{ handle: "ann", platform: "tiktok", followers: 4321, homeCountry: "US", usualViews: 2000, proofVideoId: "100", proofViews: 250_000 }],
+  close: [],
   patterns: [],
   checks: US_LIMITS,
   platforms: ["tiktok"],
@@ -101,6 +103,44 @@ describe("a follow-up turn on its thread's evidence", () => {
     expect(out.modelTurns).toBe(0);
     expect(out.evidence.creators.map((c) => c.handle)).toContain("ann");
     expect(out.answer.creators).toEqual([]);
+  });
+});
+
+describe("a close match shown in the earlier turn", () => {
+  const MISSED = "14,200 followers, asked for at most 10,000 followers";
+  /** Turn 1's display: @ann fits, @big is a close match over the follower limit; only the fields a summary reads. */
+  const display = {
+    question: TURN_1.question,
+    answer: [{ text: "@ann fits." }],
+    creators: [{ handle: "ann", platform: "tiktok", followers: 4321, homeCountry: "US", usualViews: 2000, proofVideo: { id: "100", views: 250_000 } }],
+    close: [{ handle: "big", platform: "tiktok", followers: 14_200, homeCountry: "US", usualViews: 9000, proofVideo: { id: "400", views: 120_000 }, missed: MISSED }],
+    patterns: [],
+  } as unknown as DisplayRun;
+  const evidence: EvidenceSnapshot = {
+    ...structuredClone(EVIDENCE),
+    videos: [...EVIDENCE.videos, video("400", "big", 120_000)],
+    creators: [...EVIDENCE.creators, creator("big", 14_200, ["400"], true)],
+    countries: [...(EVIDENCE.countries ?? []), { platform: "tiktok", handle: "big", country: "US" }],
+    transcripts: [...EVIDENCE.transcripts, { videoId: "400", text: "my study app routine for exams" }],
+    watches: [...EVIDENCE.watches, { videoId: "400", model: "fake-video", fallbackReason: null, observations: [{ at: "0:02", what: "a study app on a laptop" }], onScreenText: [], lookedAt: "the app", hypothesis: "a demo" }],
+    comments: [...(EVIDENCE.comments ?? []), { videoId: "400", sampled: 1, comments: [{ likes: 2, text: "which app" }] }],
+  };
+
+  it("is in the follow-up's recap with its missed limit, proof video and loaded evidence, and the follow-up cites it with no data call", async () => {
+    const turn = priorSummaryFrom(display, { checks: US_LIMITS, platforms: ["tiktok"] } as unknown as RunOutput["intake"]);
+    const question = "Expand to 100k followers and show me that close match";
+    const intake = () => JSON.stringify({ checks: [{ kind: "followers_at_most", value: 100_000, quote: "Expand to 100k followers" }, { kind: "proof_region", value: "US", carried: true }], wanted: null });
+    const finish = toolCall("f1", "finish", { answer: "@big fits now.", creators: [{ handle: "big", proof_video_id: "400", criteria: [{ criterion: TOPIC_CRITERION, state: "supported", evidence_id: "t:400" }] }] });
+    const model = new ScriptedModel([() => [finish]], 0.0002, verifierSaying("supported"), undefined, intake);
+    const api = fakeAnyApi({});
+    const out = await runAgent(question, { kind: "free" }, services(api.make, model), undefined, { turns: [turn], evidence, contacts: {} });
+    const user = String(model.requests[0]?.messages[1]?.content);
+    const recap = JSON.parse(/as JSON \([^)]*\): (.*)\n\nQuestion: /s.exec(user)?.[1] ?? "") as { turns: { close_matches?: { creator: string; missed: string; proof_video: string }[] }[]; evidence_loaded: { creator: string; ids: string[] }[] };
+    expect(recap.turns[0]?.close_matches?.map((c) => [c.creator, c.missed, c.proof_video])).toEqual([["@big", MISSED, "400"]]);
+    expect(recap.evidence_loaded.find((e) => e.creator === "@big")?.ids).toEqual(["@big", "t:400", "w:400", "c:400"]);
+    expect(api.requests).toEqual([]);
+    expect(out.costs.dataCalls).toBe(0);
+    expect(out.answer.creators.map((c) => c.handle)).toEqual(["big"]);
   });
 });
 
