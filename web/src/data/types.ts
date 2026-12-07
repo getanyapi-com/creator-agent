@@ -79,7 +79,7 @@ export interface SectionView {
 
 /** What a criterion was decided from: a short excerpt and the TikTok page it is on. */
 export interface EvidenceView {
-  kind: "video" | "creator" | "transcript" | "watch";
+  kind: "video" | "creator" | "transcript" | "watch" | "comments";
   url: string;
   /** Null for a creator's profile (the bio is read on TikTok), for a check the code decided, and when the contact check did not run. */
   excerpt: string | null;

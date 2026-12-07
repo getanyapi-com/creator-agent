@@ -2,8 +2,11 @@ import { ArgError, type Args } from "./args.ts";
 import type { ToolContext, ToolResult } from "./context.ts";
 import { inspectCreator } from "./inspectCreator.ts";
 import { inspectVideo } from "./inspectVideo.ts";
+import { readComments } from "./readComments.ts";
 import { readTranscript } from "./readTranscript.ts";
 import { searchAccounts } from "./searchAccounts.ts";
+import { searchHashtag } from "./searchHashtag.ts";
+import { searchPhotos } from "./searchPhotos.ts";
 import { searchVideos } from "./searchVideos.ts";
 
 type ToolFn = (ctx: ToolContext, args: Args) => Promise<ToolResult>;
@@ -14,6 +17,9 @@ const TOOLS: Record<string, ToolFn> = {
   inspect_creator: inspectCreator,
   read_transcript: readTranscript,
   inspect_video: inspectVideo,
+  search_hashtag: searchHashtag,
+  search_photos: searchPhotos,
+  read_comments: readComments,
 };
 
 /** Parses a research tool call's arguments and runs it; a bad call becomes an error the model can read. */

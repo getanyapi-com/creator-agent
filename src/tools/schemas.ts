@@ -9,9 +9,23 @@ const price = (e: Endpoint): string => usd(ENDPOINTS[e].priceUsd);
 const ACCOUNTS_USD = price("tiktok.search_users");
 
 /** What each tool costs on each network, as its description states it. */
-const COSTS: Record<Platform, { search: string; creator: string; transcript: string; watch: string }> = {
-  tiktok: { search: price("tiktok.search_keyword"), creator: usd(INSPECT_CREATOR_USD), transcript: price("tiktok.video_transcript"), watch: price("tiktok.video_download") },
-  instagram: { search: price("instagram.reels_search"), creator: usd(INSPECT_INSTAGRAM_CREATOR_USD), transcript: price("instagram.media_transcript"), watch: `${usd(0)} for a reel a search or a creator's reels already listed, else ${price("instagram.post")}` },
+const COSTS: Record<Platform, { search: string; hashtag: string; creator: string; transcript: string; watch: string; comments: string }> = {
+  tiktok: {
+    search: price("tiktok.search_keyword"),
+    hashtag: price("tiktok.hashtag_videos"),
+    creator: usd(INSPECT_CREATOR_USD),
+    transcript: price("tiktok.video_transcript"),
+    watch: `${price("tiktok.video_download")} for a video, ${usd(0)} for a slideshow search_photos listed, else ${price("tiktok.photos")}`,
+    comments: price("tiktok.video_comments"),
+  },
+  instagram: {
+    search: price("instagram.reels_search"),
+    hashtag: price("instagram.hashtag_top_posts"),
+    creator: usd(INSPECT_INSTAGRAM_CREATOR_USD),
+    transcript: price("instagram.media_transcript"),
+    watch: `${usd(0)} for a reel a search or a creator's reels already listed, else ${price("instagram.post")}`,
+    comments: price("instagram.post_comments"),
+  },
 };
 
 const NAMES: Record<Platform, string> = { tiktok: "TikTok", instagram: "Instagram" };
@@ -20,7 +34,7 @@ function tool(name: string, description: string, properties: Record<string, unkn
   return { type: "function", function: { name, description, parameters: { type: "object", properties, required } } };
 }
 
-const video = { type: "string", description: "A video id from an earlier result (TikTok digits, or reel:<shortcode> for an Instagram reel), or a TikTok video URL or Instagram reel URL." };
+const video = { type: "string", description: "A video id from an earlier result (TikTok digits, or reel:<shortcode> for an Instagram reel), or a TikTok video or photo URL or Instagram reel URL." };
 
 const checkItems = {
   type: "object",
@@ -60,7 +74,7 @@ const criterion = {
     evidence_id: {
       type: "string",
       description:
-        "Text that shows it: a video id (its caption; TikTok digits or reel:<shortcode>), @handle (this creator's bio; tt:@handle or ig:@handle names the network), t:<video id> (transcript, as t:reel:<shortcode>) or w:<video id> (watched, as w:reel:<shortcode>). Required unless unknown.",
+        "Text that shows it: a video id (its caption; TikTok digits or reel:<shortcode>), @handle (this creator's bio; tt:@handle or ig:@handle names the network), t:<video id> (transcript, as t:reel:<shortcode>), w:<video id> (watched, as w:reel:<shortcode>) or c:<video id> (sampled comments, as c:reel:<shortcode>). Required unless unknown.",
     },
   },
   required: ["criterion", "state"],
@@ -95,7 +109,7 @@ export const FINISH_TOOL = tool(
           handle: { type: "string" },
           platform,
           proof_video_id: { type: "string", description: "A video by this creator that you saw, on the question's topic." },
-          evidence_id: { type: "string", description: "The evidence id whose text shows the topic, as a criterion cites it: a video id (its caption), t:<video id>, w:<video id> or @handle. Left out, the proof video's caption." },
+          evidence_id: { type: "string", description: "The evidence id whose text shows the topic, as a criterion cites it: a video id (its caption), t:<video id>, w:<video id>, c:<video id> (sampled comments) or @handle. Left out, the proof video's caption." },
         },
         required: ["handle", "proof_video_id"],
       },
@@ -109,7 +123,10 @@ export const FINISH_TOOL = tool(
       description: "For questions about what works: each pattern cites at least two video ids.",
       items: {
         type: "object",
-        properties: { pattern: { type: "string" }, video_ids: { type: "array", items: { type: "string" } } },
+        properties: {
+          pattern: { type: "string", description: "Short label: the hook or format every cited video shares. Never quote a line only one of them says." },
+          video_ids: { type: "array", items: { type: "string" } },
+        },
         required: ["pattern", "video_ids"],
       },
     },
@@ -122,7 +139,7 @@ export const FINISH_TOOL = tool(
         properties: {
           kind: { type: "string", enum: ["best", "group", "pattern"] },
           heading: { type: "string", description: "A few words, no numbers." },
-          reason: { type: "string", description: "One or two sentences the cited evidence shows, creators only as @handle, no numbers." },
+          reason: { type: "string", description: "One or two sentences the cited evidence shows (what was seen, said, captioned or measured), creators only as @handle, no numbers; no cause the evidence does not show." },
           members: { type: "array", items: { type: "string" }, description: "@handle of each creator (tt:@handle or ig:@handle when the same handle is on both networks), or the video ids for a pattern." },
         },
         required: ["kind", "heading", "reason", "members"],
@@ -169,15 +186,37 @@ export function researchTools(allowed: ReadonlySet<Platform>): ToolSpec[] {
         ]
       : []),
     tool(
+      "search_hashtag",
+      `One page of the posts under a hashtag (${networks}): a brand's, a partner program's or a niche's tag. Asking for the same hashtag again on the same network returns its next page. Costs ${each((p) => COSTS[p].hashtag)}. Rows are left out and shown as search_videos' are.`,
+      { ...pick, hashtag: { type: "string", description: "One hashtag, with or without #." }, checks: toolChecks },
+      [...needs, "hashtag"],
+    ),
+    ...(allowed.has("tiktok")
+      ? [
+          tool(
+            "search_photos",
+            `One page of TikTok photo slideshows (swipeable image posts) for a phrase. inspect_video reads a slideshow's slides. Asking the same search again returns its next page. Costs ${price("tiktok.search_photos")}. Rows are left out and shown as search_videos' are.`,
+            { query: { type: "string" }, checks: toolChecks },
+            ["query"],
+          ),
+        ]
+      : []),
+    tool(
       "inspect_creator",
       `One creator: followers, bio, whether a public email exists, usual views (median of recent posts), best recent post, posting pace, share of posts with the paid label. Costs ${each((p) => COSTS[p].creator)}; a profile already read this run is not bought again. A creator outside a follower check is returned as ruled out and its posts are not bought.`,
       { ...pick, handle: { type: "string" }, checks: toolChecks },
       [...needs, "handle"],
     ),
-    tool("read_transcript", `What is said in one video, or 'no captions'. Costs ${each((p) => COSTS[p].transcript)}.`, { video }, ["video"]),
+    tool("read_transcript", `What is said in one video, or 'no captions'; a photo slideshow has none. Costs ${each((p) => COSTS[p].transcript)}.`, { video }, ["video"]),
+    tool(
+      "read_comments",
+      `A sample of viewers' comments on one post, most liked first, cited as c:<video id>: what viewers ask and say, such as asking for the app's name. Costs ${each((p) => COSTS[p].comments)}.`,
+      { video },
+      ["video"],
+    ),
     tool(
       "inspect_video",
-      `A video model watches and listens to one video: timestamped observations and on-screen text, and separately a guess at why it worked. Costs about ${each((p) => COSTS[p].watch)}, plus the watch itself.`,
+      `A video model watches and listens to one video, or reads a photo slideshow's slides: observations and on-screen text, and separately a guess at why it worked. Costs about ${each((p) => COSTS[p].watch)}, plus the watch itself.`,
       { video },
       ["video"],
     ),

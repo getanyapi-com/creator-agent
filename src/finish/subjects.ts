@@ -3,11 +3,11 @@ import { breakoutRatio, creatorFigures, daysAgo, recentPosts } from "../metrics.
 import { creatorKey, type Platform } from "../platform.ts";
 import { BIO_CHARS } from "../tools/inspectCreator.ts";
 import { TOOL_TEXT_CHARS } from "../tools/readTranscript.ts";
-import { CAPTION_CHARS } from "../tools/searchVideos.ts";
+import { CAPTION_CHARS } from "../tools/searchRows.ts";
 import { clip, wrapData } from "../untrusted.ts";
 import { checkLabel } from "./checks.ts";
 import { creatorRef, isVideoId } from "./evidenceRef.ts";
-import { captionText, watchText } from "./evidenceText.ts";
+import { captionText, commentsText, watchText } from "./evidenceText.ts";
 import type { FinishArgs } from "./parse.ts";
 
 /**
@@ -41,7 +41,7 @@ function usualViewsOf(ctx: SubjectContext, handle: string, platform: Platform): 
   return c ? creatorFigures(ctx.store, c).usualViews : null;
 }
 
-/** One video: its figures always, and in full its caption, what is said and what was seen. */
+/** One video: its figures always, and in full its caption, what is said, what was seen and its sampled comments. */
 export function videoDigest(ctx: SubjectContext, v: VideoRow): Digest {
   const full = ctx.detailed.has(v.id);
   const base: Digest = {
@@ -58,7 +58,13 @@ export function videoDigest(ctx: SubjectContext, v: VideoRow): Digest {
   if (!full) return base;
   const said = spoken(ctx.store.getTranscript(v.id)?.text);
   const w = ctx.store.getWatch(v.id);
-  return { ...base, ...(said ? { said: tiktokText(said, TOOL_TEXT_CHARS) } : {}), ...(w ? { seen: tiktokText(watchText(w), TOOL_TEXT_CHARS) } : {}) };
+  const c = ctx.store.getComments(v.id);
+  return {
+    ...base,
+    ...(said ? { said: tiktokText(said, TOOL_TEXT_CHARS) } : {}),
+    ...(w ? { seen: tiktokText(watchText(w), TOOL_TEXT_CHARS) } : {}),
+    ...(c?.comments.length ? { comments: tiktokText(commentsText(c), TOOL_TEXT_CHARS) } : {}),
+  };
 }
 
 /**
@@ -90,9 +96,9 @@ export function creatorDigest(ctx: SubjectContext, handle: string, platform: Pla
   };
 }
 
-/** The video id an evidence id points at: `t:<id>`, `w:<id>` or a bare id, TikTok's digits or `reel:<shortcode>`. */
+/** The video id an evidence id points at: `t:<id>`, `w:<id>`, `c:<id>` or a bare id, TikTok's digits or `reel:<shortcode>`. */
 const videoIdOf = (evidenceId: string): string | null => {
-  const id = evidenceId.trim().replace(/^[tw]:/, "");
+  const id = evidenceId.trim().replace(/^[twc]:/, "");
   return isVideoId(id) ? id : null;
 };
 

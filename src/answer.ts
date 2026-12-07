@@ -2,7 +2,7 @@ import type { Excluded } from "./finish/applyChecks.ts";
 import type { SentenceLabel } from "./display/types.ts";
 import type { Check } from "./finish/checks.ts";
 import type { AnswerSection } from "./finish/sections.ts";
-import type { Platform } from "./platform.ts";
+import type { MediaKind, Platform } from "./platform.ts";
 
 /** The answer object a run returns. Every figure in it is computed by the code from evidence rows. */
 export type CriterionState = "supported" | "contradicted" | "unknown";
@@ -19,6 +19,8 @@ export interface AnswerVideo {
   id: string;
   /** Set on every run since Instagram; absent on runs saved before, which are TikTok's. */
   platform?: Platform;
+  /** "photo" for a TikTok photo slideshow; absent for a video. */
+  kind?: MediaKind;
   url: string;
   creator: string;
   views: number | null;

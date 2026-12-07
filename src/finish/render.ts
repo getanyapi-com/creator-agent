@@ -27,6 +27,7 @@ export function answerVideo(v: VideoRow, nowSec: number, note: string | null): A
   return {
     id: v.id,
     platform: v.platform ?? "tiktok",
+    ...(v.kind ? { kind: v.kind } : {}),
     url: v.url,
     creator: v.author,
     views: v.views,

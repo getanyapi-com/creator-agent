@@ -18,7 +18,7 @@ export type QueryCleaner = (query: string) => string | null;
 export type AuthorOf = (videoId: string) => string | null;
 
 const HANDLE = /^[a-z0-9._]{1,30}$/;
-const VIDEO_URL_AUTHOR = /tiktok\.com\/@([A-Za-z0-9._]{2,24})\/video\/(\d+)/;
+const VIDEO_URL_AUTHOR = /tiktok\.com\/@([A-Za-z0-9._]{2,24})\/(video|photo)\/(\d+)/;
 const REEL_URL = /instagram\.com\/(?:reel|reels|p)\/([A-Za-z0-9_-]{4,40})/;
 const MODEL_ID = /^[a-z0-9][a-z0-9.-]{0,63}$/;
 
@@ -48,15 +48,19 @@ function creator(handle: unknown): string {
   return HANDLE.test(h) ? `@${h}` : "a creator";
 }
 
-/** The video a transcript or watch call named, "a video" or "a reel", by its creator, from the stored video or its link. */
-function namedVideo(video: unknown, authorOf: AuthorOf): string {
+/**
+ * The post a transcript, watch or comments call named, "a video", "a slideshow" or "a reel", by its creator, from
+ * the stored video or its link; a slideshow is known by its link or by the call's result.
+ */
+function namedVideo(video: unknown, authorOf: AuthorOf, result: Record<string, unknown>): string {
   const raw = typeof video === "string" ? video.trim() : "";
   const fromUrl = VIDEO_URL_AUTHOR.exec(raw);
-  if (fromUrl?.[1]) return `a video by ${creator(fromUrl[1])}`;
+  const slideshow = fromUrl?.[2] === "photo" || result.format === "photo_slideshow";
+  if (fromUrl?.[1]) return `${slideshow ? "a slideshow" : "a video"} by ${creator(fromUrl[1])}`;
   const reel = REEL_URL.exec(raw)?.[1];
   const id = reel ? instagramReelId(reel) : raw;
   const known = /^\d+$/.test(id) || id.startsWith("reel:") ? creator(authorOf(id)) : "a creator";
-  return `${videoPlatform(id) === "instagram" ? "a reel" : "a video"} by ${known}`;
+  return `${videoPlatform(id) === "instagram" ? "a reel" : slideshow ? "a slideshow" : "a video"} by ${known}`;
 }
 
 const NETWORK_NAMES: Record<Platform, string> = { tiktok: "TikTok", instagram: "Instagram Reels" };
@@ -85,6 +89,15 @@ function wording(call: TraceToolCall, clean: QueryCleaner, authorOf: AuthorOf): 
       const network = NETWORK_NAMES[platformOf(args, r)];
       return { kind: "search", label: q ? `Searched ${network} for "${q}"` : `Searched ${network}`, ok: count(r.new_videos, "new video", "new videos"), failed: "The search did not answer" };
     }
+    case "search_hashtag": {
+      const tag = typeof args.hashtag === "string" ? clean(args.hashtag.trim().replace(/^#/, "")) : null;
+      const network = NETWORK_NAMES[platformOf(args, r)];
+      return { kind: "search", label: tag ? `Searched ${network} for #${tag}` : `Searched ${network} by hashtag`, ok: count(r.new_videos, "new video", "new videos"), failed: "The search did not answer" };
+    }
+    case "search_photos": {
+      const q = typeof args.query === "string" ? clean(args.query) : null;
+      return { kind: "search", label: q ? `Searched TikTok slideshows for "${q}"` : "Searched TikTok slideshows", ok: count(r.new_videos, "new slideshow", "new slideshows"), failed: "The search did not answer" };
+    }
     case "search_accounts": {
       const q = typeof args.query === "string" ? clean(args.query) : null;
       return { kind: "search", label: q ? `Searched accounts for "${q}"` : "Searched TikTok accounts", ok: count(r.found, "account", "accounts"), failed: "The search did not answer" };
@@ -94,11 +107,15 @@ function wording(call: TraceToolCall, clean: QueryCleaner, authorOf: AuthorOf): 
       return { kind: "creator", label: `Looked at ${on}${creator(args.handle)}`, ok: count(r.followers, "follower", "followers"), failed: "Profile not available" };
     }
     case "read_transcript":
-      return { kind: "transcript", label: `Read the words of ${namedVideo(args.video, authorOf)}`, ok: r.transcript === "no captions" ? "No captions" : null, failed: "No transcript" };
+      return { kind: "transcript", label: `Read the words of ${namedVideo(args.video, authorOf, r)}`, ok: r.transcript === "no captions" ? "No captions" : null, failed: "No transcript" };
     case "inspect_video": {
       const model = typeof r.watched_by === "string" && MODEL_ID.test(r.watched_by) ? r.watched_by : null;
       const ok = model ? `Watched by ${model}${r.second_watcher === true ? " after the first watcher failed" : ""}` : null;
-      return { kind: "watch", label: `Watched ${namedVideo(args.video, authorOf)}`, ok, failed: "The video could not be watched" };
+      return { kind: "watch", label: `Watched ${namedVideo(args.video, authorOf, r)}`, ok, failed: "The video could not be watched" };
+    }
+    case "read_comments": {
+      const read = Array.isArray(r.comments) ? r.comments.length : null;
+      return { kind: "transcript", label: `Read the comments on ${namedVideo(args.video, authorOf, r)}`, ok: count(read, "comment kept", "comments kept"), failed: "No comments" };
     }
     case LOOK_UP:
       return lookUpWording(r);

@@ -20,6 +20,7 @@ export async function readTranscript(ctx: ToolContext, args: Args): Promise<Tool
   const resolved = await resolveVideo(ctx, args);
   if (!resolved.ok) return callError(ctx, resolved.failure);
   const video = resolved.video;
+  if (video.kind === "photo") return { video: video.id, error: "photo slideshows have no spoken captions; use inspect_video to read the slides" };
   const cached = ctx.store.getTranscript(video.id);
   let text = cached ? cached.text : null;
   if (!cached) {

@@ -15,7 +15,7 @@ import { checkFinish, closeSession, openSession, sinceStart, type Services, type
 import { canonicalCalls } from "./tools/canonical.ts";
 import { runTracedTool } from "./tools/traced.ts";
 import { FINISH_TOOL } from "./tools/schemas.ts";
-import { videoForModel } from "./tools/searchVideos.ts";
+import { videoForModel } from "./tools/searchRows.ts";
 import type { RunOutput, TraceToolCall } from "./trace.ts";
 
 const PLAN_PROMPT = `Plan TikTok searches for the question below. Reply with JSON only:

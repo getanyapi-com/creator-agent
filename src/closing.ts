@@ -16,7 +16,10 @@ import type { ClosingCall } from "./trace.ts";
  * it is about. Every byte is counted as a token, as for every text call. An observed maximum, not a
  * guarantee: a larger request at close is still bounded before it runs and refused if it does not fit.
  * A second try at a reply that could not be read (`askReadable`) is not held: it runs only if the
- * question's money left can reserve it.
+ * question's money left can reserve it. Sampled comments (2026-12-06) were in none of the measured runs: a
+ * request adds at most `MAX_COMMENTS_TEXT_CHARS` characters of them for each post given in full whose
+ * comments were read, and is bounded and refused the same way when the hold and the money left cannot
+ * cover it, its claims then left unknown as when any check does not run.
  */
 export const CLAIMS_REQUEST_BYTES = 105_410;
 export const NARRATIVE_REQUEST_BYTES = 103_021;

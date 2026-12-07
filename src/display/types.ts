@@ -1,5 +1,5 @@
 import type { CriterionState, NotFoundCreator } from "../answer.ts";
-import type { Platform } from "../platform.ts";
+import type { MediaKind, Platform } from "../platform.ts";
 
 /**
  * The display object (round 4, A1): the only thing a web server may send to a browser or publish.
@@ -93,6 +93,8 @@ export interface DisplayVideo {
   id: string;
   /** Set on every run since Instagram; absent on runs saved before, which are TikTok's. */
   platform?: Platform;
+  /** "photo" for a TikTok photo slideshow; absent for a video. */
+  kind?: MediaKind;
   url: string;
   creator: string;
   views: number | null;
@@ -116,7 +118,7 @@ export interface DisplayCriterion {
 }
 
 export interface DisplayEvidence {
-  kind: "video" | "creator" | "transcript" | "watch";
+  kind: "video" | "creator" | "transcript" | "watch" | "comments";
   /** The TikTok page the evidence is on: the video, or the creator's profile for a bio. */
   url: string;
   /** A short excerpt of the evidence text; null for a bio, or when the gate fell back to patterns only. */

@@ -10,7 +10,7 @@ import { runGate } from "./display/gate.ts";
 import { gateStep, unconfirmedStep } from "./display/steps.ts";
 import { MemoryEvidenceStore } from "./evidence.ts";
 import { evidenceIndex } from "./evidenceIndex.ts";
-import { endpointPlatform } from "./endpoints.ts";
+import { endpointPlatform, type Endpoint } from "./endpoints.ts";
 import { budgetEndedSearch, budgetNote, cheapestCallUsd } from "./finish/budgetNote.ts";
 import { isEmptyAnswer, nothingConfirmed } from "./finish/empty.ts";
 import type { FinishArgs } from "./finish/parse.ts";
@@ -157,10 +157,13 @@ export function openSession(rawQuestion: string, tier: Tier, services: Services,
       lookedFor: new Set(),
       searchCursors: new Map(),
       accountCursors: new Map(),
+      hashtagCursors: new Map(),
+      photoCursors: new Map(),
       shownVideos: new Set(),
       questionChecks: null,
       allowedPlatforms: new Set(PLATFORMS),
       videoUrls: new Map(),
+      slideUrls: new Map(),
     },
   };
   return session;
@@ -234,10 +237,13 @@ export function checkFinish(session: Session, args: FinishArgs): Validation {
   return validateFinish(session.ctx.store, withFixedChecks(session, args), { nowSec: session.ctx.nowSec, notFound: notFoundHandles(session), wanted: session.intake.wanted, lookedUp: session.lookedUp });
 }
 
+/** The calls the budget note counts as searches. */
+const SEARCH_ENDPOINTS: ReadonlySet<Endpoint> = new Set<Endpoint>(["tiktok.search_keyword", "tiktok.search_users", "instagram.reels_search", "tiktok.hashtag_videos", "instagram.hashtag_top_posts", "tiktok.search_photos"]);
+
 function searchStats(session: Session): { searches: number; creatorsChecked: number } {
   const calls = session.ctx.anyapi.calls;
   return {
-    searches: calls.filter((c) => c.endpoint === "tiktok.search_keyword" || c.endpoint === "tiktok.search_users" || c.endpoint === "instagram.reels_search").length,
+    searches: calls.filter((c) => SEARCH_ENDPOINTS.has(c.endpoint)).length,
     creatorsChecked: session.ctx.store.snapshot().creators.length,
   };
 }

@@ -1,15 +1,15 @@
 import type { EvidenceStore } from "../evidence.ts";
 import { instagramShortcode, normalizeHandle, videoPlatform, type Platform } from "../platform.ts";
-import { captionText, watchText } from "./evidenceText.ts";
+import { captionText, commentsText, watchText } from "./evidenceText.ts";
 
-export type EvidenceKind = "video" | "creator" | "transcript" | "watch";
+export type EvidenceKind = "video" | "creator" | "transcript" | "watch" | "comments";
 
 export interface EvidenceRef {
   kind: EvidenceKind;
   id: string;
   platform: Platform;
   author: string;
-  /** The text this evidence holds (a caption, bio, transcript or observations); empty when it holds none. */
+  /** The text this evidence holds (a caption, bio, transcript, observations or sampled comments); empty when it holds none. */
   text: string;
 }
 
@@ -37,7 +37,8 @@ export function isVideoId(id: string): boolean {
 /**
  * Resolves an evidence id as the tools show them: a video id (digits or `reel:<shortcode>`), a creator's profile
  * (`@handle` on `defaultPlatform`, the citing creator's network, or `tt:@handle` / `ig:@handle`), `t:<video id>`
- * for a transcript, `w:<video id>` for a watched video. Null when nothing was stored.
+ * for a transcript, `w:<video id>` for a watched video, `c:<video id>` for its sampled comments. Null when nothing
+ * was stored.
  */
 export function resolveEvidence(store: EvidenceStore, evidenceId: string, defaultPlatform: Platform = "tiktok"): EvidenceRef | null {
   const id = evidenceId.trim();
@@ -46,7 +47,7 @@ export function resolveEvidence(store: EvidenceStore, evidenceId: string, defaul
     const creator = store.getCreator(named.handle, named.platform);
     return creator ? { kind: "creator", id: creatorRef(named.platform, creator.handle), platform: named.platform, author: creator.handle, text: creator.bio } : null;
   }
-  const prefixed = /^([tw]):(.+)$/.exec(id);
+  const prefixed = /^([twc]):(.+)$/.exec(id);
   if (prefixed?.[1] && prefixed[2] && isVideoId(prefixed[2])) {
     const video = store.getVideo(prefixed[2]);
     if (!video) return null;
@@ -54,6 +55,10 @@ export function resolveEvidence(store: EvidenceStore, evidenceId: string, defaul
     if (prefixed[1] === "t") {
       const t = store.getTranscript(video.id);
       return t ? { kind: "transcript", id, platform, author: video.author, text: t.text ?? "" } : null;
+    }
+    if (prefixed[1] === "c") {
+      const c = store.getComments(video.id);
+      return c ? { kind: "comments", id, platform, author: video.author, text: commentsText(c) } : null;
     }
     const w = store.getWatch(video.id);
     return w ? { kind: "watch", id, platform, author: video.author, text: watchText(w) } : null;

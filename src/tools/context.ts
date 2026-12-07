@@ -42,6 +42,10 @@ export interface ToolContext {
   searchCursors: Map<string, string | null>;
   /** Next-page cursors per account search, apart from the video searches'. */
   accountCursors: Map<string, string | null>;
+  /** Next-page cursors per hashtag listing, by `<platform>|<hashtag>`. */
+  hashtagCursors: Map<string, string | null>;
+  /** Next-page cursors per photo slideshow search, by the lowercased query. */
+  photoCursors: Map<string, string | null>;
   /** Video ids already shown to the model, so a search returns only new rows. */
   shownVideos: Set<string>;
   /** The question's checks, fixed for the run by the intake step (round 4, F1); null when it failed. */
@@ -53,6 +57,11 @@ export interface ToolContext {
    * It expires within hours: held for this run only, never stored or shown.
    */
   videoUrls: Map<string, string>;
+  /**
+   * Each TikTok photo slideshow's slide image links, in order, as its last response gave them, by post id. They
+   * expire within hours: held for this run only, never stored or shown.
+   */
+  slideUrls: Map<string, string[]>;
 }
 
 export type ToolResult = Record<string, unknown>;

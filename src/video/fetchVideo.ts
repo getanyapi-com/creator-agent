@@ -3,7 +3,7 @@ import { isMediaUrl } from "../mediaUrl.ts";
 import { MAX_ORIGINAL_BYTES } from "./limits.ts";
 
 /** Same per-call timeout as the data client: a stuck download is ended, not waited on. */
-const DOWNLOAD_TIMEOUT_MS = 120_000;
+export const DOWNLOAD_TIMEOUT_MS = 120_000;
 
 /** The Fetch standard's redirect limit, kept while each hop is checked by hand. */
 const MAX_REDIRECTS = 20;

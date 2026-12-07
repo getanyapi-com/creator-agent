@@ -1,6 +1,7 @@
 import type { ContactStore } from "../contactStore.ts";
 import type { Contact } from "../contacts.ts";
 import type { Observation, VideoRow, WatchRow } from "../evidence.ts";
+import { extractSlideUrls } from "../ingest.ts";
 import { toInstagramReelRow } from "../ingestInstagram.ts";
 import { cleanText, wrapData } from "../untrusted.ts";
 import { downscaleVideo } from "../video/downscale.ts";
@@ -8,13 +9,15 @@ import { fetchVideoFile, type Fetched } from "../video/fetchVideo.ts";
 import { MAX_WATCH_SECONDS } from "../video/limits.ts";
 import { probeSeconds } from "../video/probe.ts";
 import { watchVideo, type WatchOutput } from "../video/watch.ts";
+import { fetchSlides, selectSlides, watchSlides, type Slides } from "../video/watchSlides.ts";
 import type { Args } from "./args.ts";
 import { callError, type ToolContext, type ToolResult } from "./context.ts";
 import { resolveVideo } from "./resolveVideo.ts";
 
 const NO_FILE = "no downloadable file (deleted, private or a photo post)";
+const NO_SLIDES = "no slides (deleted or private)";
 
-/** Downloads a video, has a video model watch it, and stores what it saw apart from why it worked. */
+/** Downloads a video or a slideshow's slides, has a video model watch it, and stores what it saw apart from why it worked. */
 export async function inspectVideo(ctx: ToolContext, args: Args): Promise<ToolResult> {
   const resolved = await resolveVideo(ctx, args);
   if (!resolved.ok) return callError(ctx, resolved.failure);
@@ -22,6 +25,7 @@ export async function inspectVideo(ctx: ToolContext, args: Args): Promise<ToolRe
   const cached = ctx.store.getWatch(video.id);
   if (cached) return watchForModel(cached, video);
   if (video.platform === "instagram") return inspectReel(ctx, video);
+  if (video.kind === "photo") return inspectSlideshow(ctx, video);
   const download = await ctx.anyapi.run("tiktok.video_download", { url: video.url });
   if (!download.ok) return callError(ctx, download, { video: video.id });
   const fileUrl = download.data?.sdVideoUrl ?? download.data?.videoUrl;
@@ -47,6 +51,31 @@ async function inspectReel(ctx: ToolContext, video: VideoRow): Promise<ToolResul
     if (!reel?.videoUrl) return { video: video.id, error: NO_FILE };
     ctx.videoUrls.set(video.id, reel.videoUrl);
     return watchFile(ctx, video, await fetchVideoFile(reel.videoUrl), reel.row.durationSeconds ?? video.durationSeconds);
+  });
+}
+
+/**
+ * A photo slideshow is read from the slide links a photo search or the post itself gave this run; when there are
+ * none or none of them answers (they expire), `tiktok.photos` gives fresh ones, once.
+ */
+async function inspectSlideshow(ctx: ToolContext, video: VideoRow): Promise<ToolResult> {
+  return ctx.videoSlot(async () => {
+    const known = ctx.slideUrls.get(video.id) ?? [];
+    let slides: Slides | null = known.length ? await fetchSlides(selectSlides(known)) : null;
+    if (!slides?.ok) {
+      const post = await ctx.anyapi.run("tiktok.photos", { url: video.url });
+      if (!post.ok) return callError(ctx, post, { video: video.id });
+      const fresh = extractSlideUrls(post.data);
+      if (fresh.length === 0) return { video: video.id, error: NO_SLIDES };
+      ctx.slideUrls.set(video.id, fresh);
+      slides = await fetchSlides(selectSlides(fresh));
+      if (!slides.ok) return { video: video.id, error: slides.error };
+    }
+    const watched = await watchSlides({ llm: ctx.llm, budget: ctx.spend, prices: ctx.modelPrices, images: slides.images, models: ctx.videoModels });
+    if ("error" in watched) return { video: video.id, error: `video models failed: ${watched.error}` };
+    const row = cleanWatch(video, watched, ctx.contacts);
+    ctx.store.putWatch(row);
+    return watchForModel(row, video);
   });
 }
 
@@ -101,6 +130,7 @@ export function watchForModel(row: WatchRow, video: VideoRow): ToolResult {
     evidence_id: `w:${row.videoId}`,
     video: row.videoId,
     creator: `@${video.author}`,
+    ...(video.kind === "photo" ? { format: "photo_slideshow" } : {}),
     watched_by: row.model,
     second_watcher: row.fallbackReason !== null,
     what_was_looked_at: wrapData(row.lookedAt),

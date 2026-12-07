@@ -64,3 +64,14 @@ export function videoBoundUsd(prices: ModelPrices, model: string, textBytes: num
   const videoTokens = tokensPerSecond * Math.max(MIN_VIDEO_SECONDS, Math.ceil(seconds));
   return boundUsd(priceOf(prices, model), textBytes + videoTokens, outputTokens);
 }
+
+/**
+ * Image tokens billed per slide of a photo slideshow, each slide sent as a JPEG at most 720 px wide. Measured on
+ * 2026-12-06 on three real TikTok slides: Gemini 1,103 and Muse 1,041 a slide; this allowance is above both.
+ */
+export const SLIDE_TOKENS_PER_IMAGE = 1200;
+
+/** The most one slideshow call can bill, known before it runs, from the prompt, the number of slides and the output held. */
+export function slideBoundUsd(prices: ModelPrices, model: string, promptText: string, slideCount: number, maxTokens: number): number {
+  return boundUsd(priceOf(prices, model), Buffer.byteLength(promptText) + SLIDE_TOKENS_PER_IMAGE * slideCount, maxTokens);
+}

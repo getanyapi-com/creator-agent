@@ -4,7 +4,7 @@ import { resolveEvidence } from "../finish/evidenceRef.ts";
 import { answerVideo } from "../finish/render.ts";
 import { CODE_HEADINGS, type AnswerSection } from "../finish/sections.ts";
 import { splitSentences } from "../finish/textClaims.ts";
-import { CAPTION_CHARS } from "../tools/searchVideos.ts";
+import { CAPTION_CHARS } from "../tools/searchRows.ts";
 import type { RunOutput } from "../trace.ts";
 import { CONTACT_PLACEHOLDER } from "../contacts.ts";
 import { creatorKey, profileUrl, validHandleFor, videoPlatform, videoUrl, type Platform } from "../platform.ts";
@@ -57,7 +57,7 @@ function evidence(b: Builder, evidenceId: string | null, fromCheck: boolean, pla
     const profile = pageLink(profileUrl(ref.platform, ref.author));
     return profile ? { kind: "creator", url: profile, excerpt: null } : null;
   }
-  const videoId = ref.id.replace(/^[tw]:/, "");
+  const videoId = ref.id.replace(/^[twc]:/, "");
   const url = pageLink(b.store.getVideo(videoId)?.url ?? videoUrl(videoPlatform(videoId), ref.author, videoId));
   if (!url) return null;
   const text = ref.kind === "transcript" ? spoken(ref.text) : ref.text;
@@ -77,6 +77,7 @@ function video(b: Builder, v: AnswerVideo): DisplayVideo {
   return {
     id: v.id,
     platform: v.platform ?? videoPlatform(v.id),
+    ...(v.kind ? { kind: v.kind } : {}),
     url: v.url,
     creator: v.creator,
     views: v.views,

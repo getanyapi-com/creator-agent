@@ -23,6 +23,7 @@ const KINDS: Record<EvidenceView["kind"], { title: string; link: (network: strin
   creator: { title: "From the creator's profile", link: (network) => `Open profile on ${network}` },
   transcript: { title: "What is said in the video", link: (network) => `Watch on ${network}` },
   watch: { title: "What the video shows", link: (network) => `Watch on ${network}` },
+  comments: { title: "From sampled comments", link: (network) => `Watch on ${network}` },
 };
 
 function Body({ evidence }: { evidence: EvidenceView }) {
