@@ -18,16 +18,29 @@ const run = promisify(execFile);
 export const MAX_WATCH_SLIDES = 6;
 /** Largest slide file fetched, and most bytes fetched for one slideshow in all. */
 export const SLIDE_MAX_BYTES = 10_000_000;
-const SLIDES_MAX_BYTES = 30_000_000;
+export const SLIDES_MAX_BYTES = 30_000_000;
 
-export const SLIDE_WATCH_PROMPT = `These images are the slides of one TikTok photo slideshow, in order. Report only what you can see. Reply with valid JSON only:
+export const SLIDE_WATCH_PROMPT = `These images are slides of one TikTok photo slideshow, in order. Each image follows a label giving its slide number in the slideshow (such as "Slide 8:"); slides may be missing between them, so use that exact number in "at". Report only what you can see. Reply with valid JSON only:
 {"observations":[{"at":"slide 1","what":"..."}],"on_screen_text":[{"at":"slide 1","what":"exact text"}],
 "looked_at":"what you looked at","hypothesis":"why this slideshow may have done well, as a guess"}
 Observations are concise facts per slide; keep guesses only in "hypothesis". For on_screen_text, quote titles, overlays, product or app names and calls to action.`;
 
+/** A slide chosen to watch, with its 1-based position in the whole slideshow. */
+export interface SelectedSlide {
+  index: number;
+  url: string;
+}
+
+/** A fetched slide as a JPEG, keeping its position in the whole slideshow. */
+export interface SlideImage {
+  index: number;
+  bytes: Uint8Array;
+}
+
 /** The slides a watch reads, in order: all of a short slideshow, else the first five and the last. */
-export function selectSlides(urls: string[]): string[] {
-  return urls.length > MAX_WATCH_SLIDES ? [...urls.slice(0, MAX_WATCH_SLIDES - 1), ...urls.slice(-1)] : urls;
+export function selectSlides(urls: string[]): SelectedSlide[] {
+  const all = urls.map((url, i) => ({ index: i + 1, url }));
+  return all.length > MAX_WATCH_SLIDES ? [...all.slice(0, MAX_WATCH_SLIDES - 1), ...all.slice(-1)] : all;
 }
 
 /**
@@ -51,28 +64,29 @@ export async function normalizeSlide(bytes: Uint8Array): Promise<Uint8Array | nu
   }
 }
 
-export type Slides = { ok: true; images: Uint8Array[] } | { ok: false; error: string };
+export type Slides = { ok: true; images: SlideImage[] } | { ok: false; error: string };
 
 /**
  * Fetches the chosen slides from TikTok's media hosts only, following redirects only to them (as a video file
- * is fetched), each up to `SLIDE_MAX_BYTES` and all up to `SLIDES_MAX_BYTES`, and keeps those that decode as
- * images. A slide that fails is skipped; with none left there is nothing to watch.
+ * is fetched), each up to `SLIDE_MAX_BYTES` and all up to `SLIDES_MAX_BYTES`, counting bytes read by a slide that
+ * failed too, and keeps those that decode as images. A slide that fails is skipped; with none left there is nothing
+ * to watch.
  */
-export async function fetchSlides(urls: string[], fetchFn: FetchFn = fetch): Promise<Slides> {
-  const images: Uint8Array[] = [];
+export async function fetchSlides(slides: SelectedSlide[], fetchFn: FetchFn = fetch): Promise<Slides> {
+  const images: SlideImage[] = [];
   const errors: string[] = [];
   let total = 0;
-  for (const url of urls) {
+  for (const slide of slides) {
     const room = Math.min(SLIDE_MAX_BYTES, SLIDES_MAX_BYTES - total);
     if (room <= 0) break;
-    const file = await fetchVideoFile(url, fetchFn, room);
+    const file = await fetchVideoFile(slide.url, fetchFn, room);
+    total += file.ok ? file.bytes.byteLength : (file.bytesRead ?? 0);
     if (!file.ok) {
       errors.push(file.error);
       continue;
     }
-    total += file.bytes.byteLength;
     const jpeg = await normalizeSlide(file.bytes);
-    if (jpeg) images.push(jpeg);
+    if (jpeg) images.push({ index: slide.index, bytes: jpeg });
     else errors.push("a slide was not an image");
   }
   return images.length ? { ok: true, images } : { ok: false, error: errors[0] ?? "the slideshow has no slides" };
@@ -82,7 +96,7 @@ export interface SlideWatchInput {
   llm: ChatModel;
   budget: Spender;
   prices: ModelPrices;
-  images: Uint8Array[];
+  images: SlideImage[];
   /** `primary` (Gemini) reads the slides first; `fallback` (Muse) the same slides when Gemini does not answer. */
   models: { primary: string; fallback: string };
 }
@@ -95,8 +109,14 @@ function sawNoSlides(promptTokens: number | null | undefined): boolean {
   return typeof promptTokens === "number" && promptTokens <= Math.ceil(Buffer.byteLength(SLIDE_WATCH_PROMPT) / 3);
 }
 
+/** The text sent before a slide's image: its number in the whole slideshow. */
+const slideLabel = (img: SlideImage): string => `Slide ${img.index}:`;
+
 async function ask(input: SlideWatchInput, model: string, errors: string[]): Promise<Omit<WatchOutput, "fallbackReason"> | null> {
-  const parts: ContentPart[] = input.images.map((img) => ({ type: "image_url", image_url: { url: `data:image/jpeg;base64,${Buffer.from(img).toString("base64")}` } }));
+  const parts = input.images.flatMap((img): ContentPart[] => [
+    { type: "text", text: slideLabel(img) },
+    { type: "image_url", image_url: { url: `data:image/jpeg;base64,${Buffer.from(img.bytes).toString("base64")}` } },
+  ]);
   const request: ChatRequest = {
     models: [model],
     messages: [{ role: "user", content: [{ type: "text", text: SLIDE_WATCH_PROMPT }, ...parts] }],
@@ -105,7 +125,7 @@ async function ask(input: SlideWatchInput, model: string, errors: string[]): Pro
     json: true,
   };
   try {
-    const res = await callModel(input.llm, input.budget, request, (m) => slideBoundUsd(input.prices, m, SLIDE_WATCH_PROMPT, input.images.length, MODEL_MAX_TOKENS));
+    const res = await callModel(input.llm, input.budget, request, (m) => slideBoundUsd(input.prices, m, [SLIDE_WATCH_PROMPT, ...input.images.map(slideLabel)].join(""), input.images.length, MODEL_MAX_TOKENS));
     if (sawNoSlides(res.promptTokens)) {
       errors.push(`${model}: did not receive the slides`);
       return null;
@@ -120,8 +140,8 @@ async function ask(input: SlideWatchInput, model: string, errors: string[]): Pro
 }
 
 /**
- * Has a video model read a slideshow's slides, sent as JPEG `image_url` parts: Gemini first, Muse only when Gemini
- * errors, passes the model-call timeout or answers with something unreadable. What it writes is cleaned by the
+ * Has a video model read a slideshow's slides, sent as JPEG `image_url` parts each after its slide number: Gemini
+ * first, Muse only when Gemini errors, passes the model-call timeout or answers with something unreadable. What it writes is cleaned by the
  * caller before it is stored, shown or passed on.
  */
 export async function watchSlides(input: SlideWatchInput): Promise<WatchOutput | { error: string }> {

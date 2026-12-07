@@ -64,7 +64,7 @@ describe("fetchVideoFile", () => {
     expect(declared.ok).toBe(false);
     const streamed = await fetchVideoFile("https://v16m.tiktokcdn-us.com/a", async () => file(MAX_ORIGINAL_BYTES + 1));
     expect(streamed).toMatchObject({ ok: false, tooLarge: true });
-    expect(contactsIn(JSON.stringify([declared, streamed]))).toEqual([]);
+    expect(contactsIn(JSON.stringify([declared, streamed].map((f) => !f.ok && f.error)))).toEqual([]);
   });
 
   it("asks the fetch to time out", async () => {

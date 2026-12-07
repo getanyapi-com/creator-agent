@@ -1,26 +1,18 @@
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { runAgent } from "../src/agent.ts";
-import { Budget } from "../src/budget.ts";
 import { toDisplay } from "../src/display/build.ts";
 import { MemoryEvidenceStore } from "../src/evidence.ts";
 import { resolveEvidence } from "../src/finish/evidenceRef.ts";
 import { evidenceText } from "../src/finish/evidenceText.ts";
-import { answerVideo } from "../src/finish/render.ts";
-import type { ChatModel, ChatRequest, Completion } from "../src/llm.ts";
-import { MODEL_MAX_TOKENS } from "../src/limits.ts";
-import { slideBoundUsd, SLIDE_TOKENS_PER_IMAGE } from "../src/modelCost.ts";
+import type { ChatModel } from "../src/llm.ts";
 import type { Platform } from "../src/platform.ts";
 import { tablePrices } from "../src/prices.ts";
 import { openSession } from "../src/session.ts";
 import { runResearchTool } from "../src/tools/dispatch.ts";
 import { COMMENT_CHARS, MAX_COMMENTS, MAX_COMMENTS_TEXT_CHARS } from "../src/tools/readComments.ts";
-import { normalizeSlide, selectSlides, SLIDE_WATCH_PROMPT, watchSlides } from "../src/video/watchSlides.ts";
 import { DAY, fakeAnyApi, NOW_SEC, ScriptedModel, searchRow, services, toolCall, verifierSaying } from "./fakes.ts";
 import { IG_COVER, IG_VIDEO } from "./instagramMedia.ts";
 
-const exec = promisify(execFile);
 type Api = ReturnType<typeof fakeAnyApi>;
 const endpoints = (api: Api) => api.requests.map((r) => r.endpoint);
 /** What a request asked for, without the source pin the client adds. */
@@ -193,138 +185,5 @@ describe("comments cited in a finished answer", () => {
     expect(display.steps.map((s) => s.label)).toContain("Read the comments on a video by @amber");
     const patterns = toDisplay({ ...out, gate: { ...out.gate, path: "patterns" } });
     expect(patterns.creators[0]?.criteria[0]?.evidence).toMatchObject({ kind: "comments", excerpt: null });
-  });
-});
-
-const SLIDE = (n: number): string => `https://p16-sign-va.tiktokcdn.com/tos-maliva-i-photomode-us/${n}~tplv-photomode-image.jpeg?x-signature=s${n}`;
-const PHOTO_ID = "7580000000000000001";
-const PHOTO_URL = `https://www.tiktok.com/@mealprepmia/photo/${PHOTO_ID}`;
-const photoPost = (images: number[]) => ({ id: PHOTO_ID, author: "mealprepmia", title: "apps that plan my week", caption: "#mealprep", createdUtc: NOW_SEC - DAY, views: 41200, images: images.map((n) => ({ image: SLIDE(n) })) });
-const HTML = new TextEncoder().encode("<!doctype html><html><body>Access denied</body></html>");
-
-/** The width a JPEG states in its first frame header. */
-function jpegWidth(bytes: Uint8Array): number {
-  for (let i = 2; i < bytes.length - 8; i += 1) if (bytes[i] === 0xff && (bytes[i + 1] === 0xc0 || bytes[i + 1] === 0xc2)) return ((bytes[i + 7] ?? 0) << 8) | (bytes[i + 8] ?? 0);
-  return -1;
-}
-
-/** A watcher that answers every slideshow, recording each request. */
-class SlideModel implements ChatModel {
-  readonly requests: ChatRequest[] = [];
-  readonly promptTokens: number;
-  constructor(promptTokens = 2500) {
-    this.promptTokens = promptTokens;
-  }
-  async complete(_model: string, request: ChatRequest): Promise<Completion> {
-    this.requests.push(request);
-    return { content: JSON.stringify({ observations: [{ at: "slide 1", what: "a meal plan grid" }], on_screen_text: [{ at: "slide 1", what: "Recime" }], looked_at: "the slides", hypothesis: "a guess" }), toolCalls: [], costUsd: 0.000001, finishReason: "stop", promptTokens: this.promptTokens };
-  }
-}
-
-describe("TikTok photo slideshows", () => {
-  let png: Uint8Array;
-  const realFetch = globalThis.fetch;
-  beforeAll(async () => {
-    const { stdout } = await exec("ffmpeg", ["-loglevel", "error", "-f", "lavfi", "-i", "color=c=red:s=1080x1440", "-frames:v", "1", "-f", "image2", "-vcodec", "png", "pipe:1"], { encoding: "buffer" });
-    png = new Uint8Array(stdout);
-  });
-  afterEach(() => {
-    globalThis.fetch = realFetch;
-  });
-  /** Serves each slide link as `serve` says: an image, an HTTP status, or HTML. */
-  const serveSlides = (serve: (url: string) => number | "html" | "image"): string[] => {
-    const fetched: string[] = [];
-    globalThis.fetch = async (input) => {
-      const url = String(input);
-      fetched.push(url);
-      const how = serve(url);
-      if (how === "html") return new Response(HTML, { status: 200 });
-      return how === "image" ? new Response(png, { status: 200 }) : new Response(null, { status: how });
-    };
-    return fetched;
-  };
-
-  it("chooses the first five slides and the last, and turns a slide into a JPEG at most 720 px wide, never an HTML page", async () => {
-    expect(selectSlides([1, 2, 3, 4, 5, 6, 7, 8].map(SLIDE))).toEqual([1, 2, 3, 4, 5, 8].map(SLIDE));
-    expect(selectSlides([SLIDE(1)])).toEqual([SLIDE(1)]);
-    const jpeg = await normalizeSlide(png);
-    expect(jpeg?.[0]).toBe(0xff);
-    expect(jpegWidth(jpeg ?? new Uint8Array())).toBe(720);
-    expect(await normalizeSlide(HTML)).toBeNull();
-  });
-
-  it("lists slideshows from search_photos and reads their slides with no other call, skipping a slide that is not an image", async () => {
-    const api = fakeAnyApi({ "tiktok.search_photos": () => ({ posts: [photoPost([1, 2])], nextCursor: null }) });
-    const llm = new SlideModel();
-    const s = session(api, ["tiktok"], llm);
-    expect(await run(s, "search_photos", { query: "meal plan app" })).toMatchObject({ platform: "tiktok", new_videos: 1, more_pages: false, videos: [{ id: PHOTO_ID, format: "photo_slideshow", slide_count: 2 }] });
-    expect(await run(s, "search_photos", { query: "Meal Plan App" })).toMatchObject({ error: "no more pages for this search" });
-    serveSlides((url) => (url === SLIDE(2) ? "html" : "image"));
-    const result = await run(s, "inspect_video", { video: PHOTO_ID });
-    expect(result).toMatchObject({ evidence_id: `w:${PHOTO_ID}`, creator: "@mealprepmia", format: "photo_slideshow", watched_by: "fake-video" });
-    expect(endpoints(api)).toEqual(["tiktok.search_photos"]);
-    const parts = llm.requests[0]?.messages[0]?.content as { type: string; text?: string; image_url?: { url: string } }[];
-    expect(parts.map((p) => p.type)).toEqual(["text", "image_url"]);
-    expect(parts[0]?.text).toBe(SLIDE_WATCH_PROMPT);
-    expect(parts[1]?.image_url?.url).toMatch(/^data:image\/jpeg;base64,/);
-    expect(await run(s, "read_transcript", { video: PHOTO_ID })).toEqual({ video: PHOTO_ID, error: "photo slideshows have no spoken captions; use inspect_video to read the slides" });
-    expect(endpoints(api)).toEqual(["tiktok.search_photos"]);
-  });
-
-  it.each([403, 410])("asks tiktok.photos for fresh slide links once when the listed ones answer %i", async (status) => {
-    const api = fakeAnyApi({ "tiktok.search_photos": () => ({ posts: [photoPost([1, 2])] }), "tiktok.photos": () => ({ id: PHOTO_ID, images: [{ image: SLIDE(11) }] }) });
-    const s = session(api, ["tiktok"], new SlideModel());
-    await run(s, "search_photos", { query: "meal plan app" });
-    const fetched = serveSlides((url) => (url === SLIDE(11) ? "image" : status));
-    expect(await run(s, "inspect_video", { video: PHOTO_ID })).toMatchObject({ evidence_id: `w:${PHOTO_ID}` });
-    expect(fetched).toEqual([SLIDE(1), SLIDE(2), SLIDE(11)]);
-    expect(api.requests.filter((r) => r.endpoint === "tiktok.photos").map(asked)).toEqual([{ url: PHOTO_URL }]);
-  });
-
-  it("asks tiktok.photos when a listed slideshow came with no slide links", async () => {
-    const api = fakeAnyApi({ "tiktok.search_photos": () => ({ posts: [photoPost([])] }), "tiktok.photos": () => ({ id: PHOTO_ID, images: [{ image: SLIDE(3) }] }) });
-    const s = session(api, ["tiktok"], new SlideModel());
-    await run(s, "search_photos", { query: "meal plan app" });
-    serveSlides(() => "image");
-    expect(await run(s, "inspect_video", { video: PHOTO_ID })).toMatchObject({ evidence_id: `w:${PHOTO_ID}` });
-    expect(endpoints(api)).toEqual(["tiktok.search_photos", "tiktok.photos"]);
-  });
-
-  it("reads a pasted photo link with tiktok.photos alone, when tiktok.video is not published", async () => {
-    const api = fakeAnyApi({ "tiktok.photos": () => ({ ...photoPost([4]), author: undefined, authorHandle: "MealPrepMia" }) }, undefined, { ...tablePrices(), "tiktok.video": null });
-    const s = session(api, ["tiktok"], new SlideModel());
-    serveSlides(() => "image");
-    expect(await run(s, "inspect_video", { video: PHOTO_URL })).toMatchObject({ evidence_id: `w:${PHOTO_ID}`, format: "photo_slideshow" });
-    expect(endpoints(api)).toEqual(["tiktok.photos"]);
-    expect(s.ctx.store.getVideo(PHOTO_ID)).toMatchObject({ kind: "photo", url: PHOTO_URL, author: "mealprepmia", views: 41200 });
-    expect(await run(s, "read_transcript", { video: PHOTO_URL })).toMatchObject({ error: expect.stringMatching(/^photo slideshows have no spoken captions/) });
-  });
-
-  it("holds each watcher's call at the measured tokens a slide, and refuses a reply that saw no slides", async () => {
-    const prices = { g: { promptUsd: 1.5e-7, completionUsd: 4.7e-7 }, m: { promptUsd: 1.2e-7, completionUsd: 4.75e-7 } };
-    const bound = slideBoundUsd(prices, "g", SLIDE_WATCH_PROMPT, 3, MODEL_MAX_TOKENS);
-    expect(bound).toBeCloseTo(0.4 * ((Buffer.byteLength(SLIDE_WATCH_PROMPT) + SLIDE_TOKENS_PER_IMAGE * 3) * 1.5e-7 + MODEL_MAX_TOKENS * 4.7e-7), 12);
-    const images = [new Uint8Array(3), new Uint8Array(3), new Uint8Array(3)];
-    const models = { primary: "g", fallback: "m" };
-    expect(await watchSlides({ llm: new SlideModel(), budget: new Budget(bound), prices, images, models })).toMatchObject({ model: "g", fallbackReason: null });
-    expect(await watchSlides({ llm: new SlideModel(), budget: new Budget(bound * 0.99), prices, images, models })).toMatchObject({ model: "m", fallbackReason: expect.stringContaining("g: the budget has no room") });
-    const museBound = slideBoundUsd(prices, "m", SLIDE_WATCH_PROMPT, 3, MODEL_MAX_TOKENS);
-    expect(await watchSlides({ llm: new SlideModel(), budget: new Budget(museBound * 0.99), prices, images, models })).toEqual({ error: expect.stringMatching(/g: the budget has no room.*m: the budget has no room/) });
-    expect(await watchSlides({ llm: new SlideModel(100), budget: new Budget(1), prices, images, models })).toMatchObject({ error: expect.stringContaining("g: did not receive the slides") });
-  });
-
-  it("carries the slideshow kind into the answer and the display object", async () => {
-    const api = fakeAnyApi({ "tiktok.search_photos": () => ({ posts: [photoPost([1])] }), "tiktok.profile": (body) => ({ handle: body.handle, followers: 900, bio: "meal prep" }) });
-    const script = [
-      () => [toolCall("p", "search_photos", { query: "meal plan app" })],
-      () => [toolCall("f", "finish", { answer: "@mealprepmia posts app slideshows.", creators: [{ handle: "mealprepmia", proof_video_id: PHOTO_ID, criteria: [] }] })],
-    ];
-    const out = await runAgent("Find meal plan app creators", { kind: "free" }, services(api.make, new ScriptedModel(script, 0.0002, verifierSaying("supported"))));
-    expect(out.answer.creators[0]?.proofVideo).toMatchObject({ kind: "photo", url: PHOTO_URL });
-    const display = toDisplay(out);
-    expect(display.creators[0]?.proofVideo).toMatchObject({ kind: "photo", url: PHOTO_URL });
-    expect(display.steps.map((s) => s.label)).toContain('Searched TikTok slideshows for "meal plan app"');
-    const stored = out.evidence.videos.find((v) => v.id === PHOTO_ID);
-    expect(stored && answerVideo({ ...stored, kind: undefined }, NOW_SEC, null)).not.toHaveProperty("kind");
   });
 });

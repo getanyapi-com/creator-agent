@@ -24,15 +24,16 @@ async function resolvePhoto(ctx: ToolContext, ref: VideoRef & { author: string }
 }
 
 /**
- * Finds a post in evidence, or fetches it when the model names one not seen yet: `tiktok.photos` for a TikTok
- * photo link, `tiktok.video` for any other TikTok post, or `instagram.post` for a reel, whose file link is kept for
- * this run. A post on a network the question does not research is refused before anything is fetched.
+ * Finds a post in evidence (a slideshow once named by its photo link), or fetches it when the model names one not
+ * seen yet: `tiktok.photos` for a TikTok photo link, `tiktok.video` for any other TikTok post, or `instagram.post`
+ * for a reel, whose file link is kept for this run. A post on a network the question does not research is refused before anything is fetched.
  */
 export async function resolveVideo(ctx: ToolContext, args: Args): Promise<Resolved> {
   const ref = videoArg(args);
   if (!ctx.allowedPlatforms.has(ref.platform)) return { ok: false, failure: { ok: false, refused: false, error: `${ref.platform} is not part of this question` } };
   const known = ctx.store.getVideo(ref.id);
-  if (known) return { ok: true, video: known };
+  // An explicit photo link makes a post seen as a video a slideshow; the store rebuilds its link from the kind.
+  if (known) return { ok: true, video: ref.kind === "photo" && known.kind !== "photo" ? ctx.store.putVideo({ ...known, kind: "photo" }) : known };
   if (ref.platform === "instagram") {
     const res = await ctx.anyapi.run("instagram.post", { url: videoUrl("instagram", ref.author ?? "", ref.id) });
     if (!res.ok) return { ok: false, failure: res };
