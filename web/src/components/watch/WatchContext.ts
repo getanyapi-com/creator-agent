@@ -12,6 +12,8 @@ export interface WatchItem {
   creator: CreatorView | null;
   heading: string;
   reason: string | null;
+  /** The turn of the thread the cover sits in, so a pattern video finds its creator in that turn's answer. */
+  turnId?: string;
 }
 
 /** The creator a Reveal is for: the same handle on TikTok and Instagram is two creators. */
@@ -33,6 +35,9 @@ export interface WatchApi {
 }
 
 export const WatchContext = createContext<WatchApi | null>(null);
+
+/** The id of the thread turn around a cover, set by each turn so its covers say which turn they belong to. */
+export const WatchTurnContext = createContext<string | null>(null);
 
 /** The page's watch sidebar, or null on a page without one (a cover there links to TikTok instead). */
 export function useWatch(): WatchApi | null {

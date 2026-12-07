@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { questionAllowance } from "@/auth/questionQuota";
+import { AllowanceProvider } from "@/auth/QuestionsLeft";
 import { viewerId } from "@/auth/session";
 import { walletState } from "@/auth/tier";
 import { WalletProvider } from "@/auth/WalletState";
@@ -47,11 +49,16 @@ export default async function ThreadRoute({ params }: Props) {
     if (rootId === null) notFound();
     redirect(`/t/${rootId}`);
   }
+  const wallet = await walletState(viewer);
+  const isAsker = await askedBy(id, viewer);
+  // The follow-up box says how many free questions the asker has left today, as the front page's ask box does.
   return (
-    <WalletProvider state={await walletState(viewer)}>
-      <Suspense fallback={null}>
-        <LiveThreadPage initial={live} isAsker={await askedBy(id, viewer)} />
-      </Suspense>
+    <WalletProvider state={wallet}>
+      <AllowanceProvider allowance={!isAsker || viewer === null || wallet.connected ? null : await questionAllowance(viewer)}>
+        <Suspense fallback={null}>
+          <LiveThreadPage initial={live} isAsker={isAsker} />
+        </Suspense>
+      </AllowanceProvider>
     </WalletProvider>
   );
 }

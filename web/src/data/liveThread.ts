@@ -12,7 +12,8 @@ const UNSHOWN_QUESTION = { running: "A question is being researched.", failed: "
  * before that, the question, the core's progress events as steps and the money spent so far.
  */
 export function liveThread(run: LiveRun): ThreadView {
-  if (run.display !== null) return toThread({ ...run, display: run.display, media: (name) => run.media[name] });
+  // Evidence ids carry the turn's id, so the turns of one thread, shown on one page, never share one.
+  if (run.display !== null) return toThread({ ...run, display: run.display, media: (name) => run.media[name], evidencePrefix: `${run.id}:` });
   const steps = progressSteps(run.progress);
   const spentUsd = steps.at(-1)?.runningUsd ?? 0;
   const stopped =
@@ -40,4 +41,9 @@ export function liveThread(run: LiveRun): ThreadView {
     steps,
     evidence: {},
   };
+}
+
+/** A thread's turns in order, its first question then each follow-up, each with the view the page renders. */
+export function liveTurns(root: LiveRun): { run: LiveRun; thread: ThreadView }[] {
+  return [root, ...(root.followUps ?? [])].map((run) => ({ run, thread: liveThread(run) }));
 }

@@ -15,3 +15,6 @@ export const DESCRIPTION = "Ask about TikTok and Instagram Reels creators and ge
 
 /** Where the header's "by AnyAPI" lands, tagged so AnyAPI can see the visit came from here, as lurk tags its own. */
 export const ANYAPI_URL = `https://getanyapi.com/?utm_source=${PRODUCT_NAME}`;
+
+/** The mascot's name, which the thread page shows as the one answering and the follow-up box addresses. */
+export const AGENT_NAME = "Potato";

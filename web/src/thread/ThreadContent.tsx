@@ -2,28 +2,40 @@
 
 import { useState } from "react";
 import { useRemoveThread } from "@/auth/RemoveThread";
-import { CriteriaLine } from "@/components/CriteriaLine";
 import { formatStamp } from "@/lib/format";
 import type { ThreadView } from "@/data/types";
-import { useRunProgress } from "@/lib/useReplay";
 import { Header } from "@/components/Header";
-import { Notes } from "@/thread/Notes";
-import { WalletStopNote } from "@/thread/WalletStopNote";
-import { Patterns } from "@/thread/Patterns";
-import { ResearchBar } from "@/thread/ResearchBar";
-import { Section } from "@/thread/Section";
+import { FollowUpBox } from "@/thread/FollowUpBox";
 import { ThreadActions } from "@/thread/ThreadActions";
-import { AnswerText } from "@/components/AnswerText";
+import { ThreadTurn } from "@/thread/ThreadTurn";
 import { WatchPage } from "@/components/watch/WatchPage";
 
-/** A thread as a video wall: the question and short answer on top, then each section of the answer with its creators' proof videos, which play in the watch sidebar. */
-export function ThreadContent({ thread, isAsker }: { thread: ThreadView; isAsker: boolean }) {
-  const progress = useRunProgress(thread.steps);
+/** A follow-up turn, with the clock of its research while it runs (null once it has stopped). */
+export interface FollowUpTurn {
+  thread: ThreadView;
+  liveElapsedMs: number | null;
+}
+
+export interface ThreadContentProps {
+  thread: ThreadView;
+  followUps?: readonly FollowUpTurn[];
+  /** The first question's research clock while it runs; null or absent once it has stopped. */
+  rootLiveElapsedMs?: number | null;
+  isAsker: boolean;
+  /** True on a thread that takes follow-ups (a live one, not a recorded answer). */
+  canFollowUp?: boolean;
+  onFollowUpStarted?: () => void;
+}
+
+/** A thread as a video wall: the question, then each turn's reply with its creators' proof videos, which play in the watch sidebar; the asker's follow-up box last. */
+export function ThreadContent({ thread, followUps = [], rootLiveElapsedMs = null, isAsker, canFollowUp = false, onFollowUpStarted = () => undefined }: ThreadContentProps) {
   const [removed, setRemoved] = useState(false);
   const removeThread = useRemoveThread();
   const asked = formatStamp(thread.askedAt);
+  const turns = [thread, ...followUps.map((f) => f.thread)];
+  const running = [rootLiveElapsedMs, ...followUps.map((f) => f.liveElapsedMs)].filter((ms) => ms !== null).length;
   return (
-    <WatchPage thread={thread}>
+    <WatchPage turns={turns} settledTurns={turns.length - running}>
       <Header showNewQuestion />
       <main className="mx-auto max-w-6xl px-4 pb-24 sm:px-6">
         {removed ? (
@@ -40,26 +52,31 @@ export function ThreadContent({ thread, isAsker }: { thread: ThreadView; isAsker
                 <ThreadActions isAsker={isAsker} onRemove={() => removeThread(() => setRemoved(true))} />
               </div>
             </div>
-            {/* A finished thread's research is one quiet line under the actions; a live one is a card with room above it. */}
-            <div className={progress.done ? "mt-3" : "mt-6"}>
-              <ResearchBar steps={thread.steps} cost={thread.cost} progress={progress} />
-            </div>
-            {thread.walletStop !== null && <WalletStopNote stop={thread.walletStop} />}
-            {progress.done && (
-              <>
-                <AnswerText sentences={thread.answer} implied={thread.finishedBy === "unconfirmed" ? "limit" : undefined} className="mt-8 max-w-3xl sm:text-lead" />
-                <CriteriaLine text={thread.criteriaLine} className="mt-4 max-w-3xl" />
-                {thread.sections.map((section, index) => (
-                  <Section key={index} section={section} />
-                ))}
-                {thread.close !== null && <Section section={thread.close} />}
-                <Patterns patterns={thread.patterns} />
-                <Notes thread={thread} />
-              </>
-            )}
+            <ThreadTurn thread={thread} liveElapsedMs={rootLiveElapsedMs} />
+            {followUps.map((turn) => (
+              <FollowUp key={turn.thread.id} turn={turn} />
+            ))}
+            {canFollowUp && isAsker && running === 0 && <FollowUpBox rootId={thread.id} rootTier={thread.tier} onStarted={onFollowUpStarted} />}
           </>
         )}
       </main>
     </WatchPage>
+  );
+}
+
+/** A follow-up: the asker's question, set apart from the reply under it. */
+function FollowUp({ turn }: { turn: FollowUpTurn }) {
+  const asked = formatStamp(turn.thread.askedAt);
+  return (
+    <section aria-label="Follow-up" className="mt-14 border-t pt-10">
+      <div className="max-w-3xl">
+        <p className="text-small text-fg-subtle">
+          Follow-up
+          {asked !== null && ` · ${asked}`}
+        </p>
+        <h2 className="mt-1.5 text-[22px] leading-tight font-semibold tracking-tight text-balance">{turn.thread.question}</h2>
+      </div>
+      <ThreadTurn thread={turn.thread} liveElapsedMs={turn.liveElapsedMs} />
+    </section>
   );
 }

@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useWallet } from "@/auth/WalletState";
 import { creatorKey } from "@/data/platform";
-import type { ThreadView } from "@/data/types";
+import type { CreatorView, ThreadView } from "@/data/types";
 import { useRevealContact, type RevealResult } from "@/lib/reveal";
 import { WatchContext, type RevealTarget, type WatchApi, type WatchItem } from "./WatchContext";
 import { DETAILS_WIDTH, watchLayout } from "./watchLayout";
@@ -24,8 +25,21 @@ interface Watching {
 }
 
 interface Props {
-  thread: ThreadView;
+  /** The thread's turns in order: its first question, then each follow-up. */
+  turns: readonly ThreadView[];
+  /** How many turns are no longer researching; when it grows, a turn may have found contact details Reveal had not. */
+  settledTurns: number;
   children: ReactNode;
+}
+
+/** Each creator by their proof video's id. */
+function byProof(creators: readonly CreatorView[]): Map<string, CreatorView> {
+  return new Map(creators.flatMap((c) => (c.proof === null ? [] : [[c.proof.id, c] as const])));
+}
+
+/** Reveal results worth keeping once a turn settles or the tier changes: an address found stays, "none" and "needs a wallet" may no longer hold. */
+function keepRevealed(reveals: Record<string, RevealResult>): Record<string, RevealResult> {
+  return Object.fromEntries(Object.entries(reveals).filter(([, result]) => result.kind !== "none" && result.kind !== "needs-wallet"));
 }
 
 function typing(target: EventTarget | null): boolean {
@@ -45,13 +59,20 @@ function inReadingOrder(entries: Map<string, Entry>): string[] {
  * sidebar is open on a wide window the page moves over beside it, keeping the cover the reader clicked
  * where it was on screen. Reveal results live here so a tile and the sidebar never ask twice.
  */
-export function WatchPage({ thread, children }: Props) {
+export function WatchPage({ turns, settledTurns, children }: Props) {
   const entries = useRef(new Map<string, Entry>());
   const [watching, setWatching] = useState<Watching | null>(null);
   const current = useRef<string | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [chrome, setChrome] = useState(0);
   const [reveals, setReveals] = useState<Record<string, RevealResult>>({});
+  const { tier } = useWallet();
+  const revealEpoch = `${settledTurns}:${tier}`;
+  const [revealsFor, setRevealsFor] = useState(revealEpoch);
+  if (revealsFor !== revealEpoch) {
+    setRevealsFor(revealEpoch);
+    setReveals(keepRevealed);
+  }
   const revealContact = useRevealContact();
   const closeRef = useRef<HTMLButtonElement>(null);
   // Set when a tile opens the sidebar, so focus moves to its close button then and not on previous or next.
@@ -59,7 +80,10 @@ export function WatchPage({ thread, children }: Props) {
   const anchor = useRef<{ element: HTMLElement; top: number } | null>(null);
   const frame = useWindowFrame(watching !== null);
   const layout = watchLayout(frame.viewport, frame.devBar, chrome);
-  const byProof = useMemo(() => new Map(thread.creators.flatMap((c) => (c.proof === null ? [] : [[c.proof.id, c] as const]))), [thread.creators]);
+  // A pattern video's creator is looked up in its own turn's answer, so one turn's criteria never show under another's video.
+  const byTurnProof = useMemo(() => new Map(turns.map((t) => [t.id, byProof(t.creators)])), [turns]);
+  // Evidence ids carry their turn's id (`liveThread`), so the turns' evidence merges without one hiding another's.
+  const evidence = useMemo(() => Object.assign({}, ...turns.map((t) => t.evidence)) as ThreadView["evidence"], [turns]);
 
   const holdPlace = (element: HTMLElement | undefined) => {
     if (element !== undefined) anchor.current = { element, top: element.getBoundingClientRect().top };
@@ -69,12 +93,13 @@ export function WatchPage({ thread, children }: Props) {
       const entry = entries.current.get(id);
       if (entry === undefined) return;
       const order = inReadingOrder(entries.current);
-      const item = entry.item.creator === null ? { ...entry.item, creator: byProof.get(entry.item.video.id) ?? null } : entry.item;
+      const { creator, turnId, video } = entry.item;
+      const item = creator === null ? { ...entry.item, creator: (turnId === undefined ? undefined : byTurnProof.get(turnId)?.get(video.id)) ?? null } : entry.item;
       current.current = id;
       setWatching((now) => ({ id, item, index: order.indexOf(id), total: order.length, pick: (now?.pick ?? 0) + 1 }));
       if (scroll) entry.element.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
     },
-    [byProof],
+    [byTurnProof],
   );
   const close = useCallback(() => {
     const element = current.current === null ? undefined : entries.current.get(current.current)?.element;
@@ -183,7 +208,7 @@ export function WatchPage({ thread, children }: Props) {
           onStep={step}
           onClose={close}
           closeRef={closeRef}
-          evidence={thread.evidence}
+          evidence={evidence}
           reveals={reveals}
           onReveal={reveal}
         />

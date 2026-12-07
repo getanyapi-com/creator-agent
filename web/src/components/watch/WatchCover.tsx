@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useContext, useEffect, useId, useRef, type ReactNode } from "react";
 import type { CreatorView, VideoView } from "@/data/types";
-import { useWatch } from "./WatchContext";
+import { useWatch, WatchTurnContext } from "./WatchContext";
 
 interface Props {
   video: VideoView;
@@ -24,13 +24,14 @@ interface Props {
 export function WatchCover({ video, creator = null, heading, reason, label, className = "", children }: Props) {
   const watch = useWatch();
   const register = watch?.register;
+  const turnId = useContext(WatchTurnContext) ?? undefined;
   const id = useId();
   const element = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (register === undefined || element.current === null) return;
-    return register(id, element.current, { video, creator, heading, reason });
-  }, [register, id, video, creator, heading, reason]);
+    return register(id, element.current, { video, creator, heading, reason, turnId });
+  }, [register, id, video, creator, heading, reason, turnId]);
 
   if (watch === null) {
     return (
