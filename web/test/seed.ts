@@ -6,7 +6,17 @@ import { runs } from "@/db/schema";
 export const DEAD_OWNER = 1;
 
 /** Saves a run row as the app would have, for a check that needs one in a given state. */
-export async function seedRun(row: { id: string; status: "running" | "done" | "failed"; askerId?: string; owner?: number; display?: unknown; record?: unknown }): Promise<void> {
+export async function seedRun(row: {
+  id: string;
+  status: "running" | "done" | "failed";
+  askerId?: string;
+  owner?: number;
+  display?: unknown;
+  record?: unknown;
+  parentId?: string;
+  tier?: "free" | "wallet";
+  progress?: unknown[];
+}): Promise<void> {
   const now = new Date();
   await db()
     .insert(runs)

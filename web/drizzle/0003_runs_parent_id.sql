@@ -1,0 +1,2 @@
+ALTER TABLE "runs" ADD COLUMN "parent_id" text;--> statement-breakpoint
+CREATE INDEX "runs_parent_started_at_idx" ON "runs" USING btree ("parent_id","started_at") WHERE "runs"."parent_id" is not null and "runs"."removed_at" is null;

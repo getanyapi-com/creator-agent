@@ -13,9 +13,12 @@ export interface ThreadSource {
   display: DisplayRun;
   /** The URL of a saved image by name (`avatarName`, `coverName`), when one was saved. */
   media: (name: string) => string | undefined;
+  /** Put before each evidence id, so the turns of one thread never file evidence under the same id. */
+  evidencePrefix?: string;
 }
 
 interface Context {
+  evidencePrefix: string;
   /** True when the core's contact check fell back to its pattern cleaner and left captions and excerpts out. */
   patternsOnly: boolean;
   media: ThreadSource["media"];
@@ -68,7 +71,7 @@ function bareVideo(id: string, ctx: Context): VideoView {
 /** A criterion, with its evidence filed in the thread's evidence under an id of its own. */
 function toCriterion(k: DisplayCriterion, ctx: Context): CriterionView {
   if (k.evidence === null) return { text: k.text, state: k.state, evidenceId: null };
-  const evidenceId = `e${Object.keys(ctx.evidence).length}`;
+  const evidenceId = `${ctx.evidencePrefix}e${Object.keys(ctx.evidence).length}`;
   ctx.evidence[evidenceId] = { kind: k.evidence.kind, url: k.evidence.url, excerpt: k.evidence.excerpt };
   return { text: k.text, state: k.state, evidenceId };
 }
@@ -112,8 +115,8 @@ function toSection(s: DisplaySection, creators: Map<string, CreatorView>, video:
  * Turns the core's display object into the thread view model the pages render. This is the
  * only input the view model has; the display object is all a browser may receive about a run.
  */
-export function toThread({ id, askedAt, tier, walletStop, display: d, media }: ThreadSource): ThreadView {
-  const ctx: Context = { patternsOnly: d.gate === "patterns", media, evidence: {} };
+export function toThread({ id, askedAt, tier, walletStop, display: d, media, evidencePrefix = "" }: ThreadSource): ThreadView {
+  const ctx: Context = { evidencePrefix, patternsOnly: d.gate === "patterns", media, evidence: {} };
   const videos = new Map<string, VideoView>();
   const shown = [...d.creators.map((c) => c.proofVideo), ...d.videos, ...d.sections.flatMap((s) => s.videos), ...d.patterns.flatMap((p) => p.videos ?? [])];
   for (const v of shown) if (!videos.has(v.id)) videos.set(v.id, toVideo(v, ctx));

@@ -2,10 +2,17 @@ import { DrizzleQueryError } from "drizzle-orm";
 import { normalizeText, stripContacts } from "../../../../src/contacts.ts";
 import { db } from "@/db";
 import { writeSpend, type SpendRow } from "./houseSpend";
+import type { ProgressEvent } from "./displayTypes";
 import type { ModelFailure } from "./modelFailures";
 import { finishRun } from "./store";
 
 type Outcome = Parameters<typeof finishRun>[1];
+
+/** Why a run whose process died while it was researching stopped. */
+export const RESTARTED = "The server restarted while this question was being researched.";
+
+/** What a run had spent by its last progress event. */
+export const lastSpent = (progress: readonly ProgressEvent[]): number => progress.at(-1)?.spentUsd ?? 0;
 
 /** Why a write failed, fit for the server log: never a query's parameters, which carry a run's progress and so words of its question. */
 function reason(err: unknown): string {

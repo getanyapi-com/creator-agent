@@ -1,4 +1,5 @@
-import { and, eq, inArray, or } from "drizzle-orm";
+import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { CALL_TIMEOUT_MS } from "../../../../src/anyapi.ts";
 import { normalizeSlide, SLIDE_MAX_BYTES } from "../../../../src/video/watchSlides.ts";
 import { db } from "@/db";
@@ -117,13 +118,22 @@ async function markSaved(id: string): Promise<void> {
   unmarked.delete(id);
 }
 
+/** Every run of the thread `id` belongs to, removed ones too: its first question and each follow-up. */
+async function threadIds(id: string): Promise<string[]> {
+  const [run] = await db().select({ parentId: runs.parentId }).from(runs).where(eq(runs.id, id));
+  const rootId = run?.parentId ?? id;
+  const rows = await db().select({ id: runs.id }).from(runs).where(or(eq(runs.id, rootId), eq(runs.parentId, rootId)));
+  return rows.map((row) => row.id);
+}
+
 /**
  * Saves the answer's images while their TikTok links still work (they expire within hours), skipping any
- * already saved, then marks the save finished. Runs after the answer is saved, so a slow image host never
- * holds the page; what is not saved yet, or whose link has expired, falls back.
+ * already saved for any turn of its thread, then marks the save finished. Runs after the answer is saved, so a slow
+ * image host never holds the page; what is not saved yet, or whose link has expired, falls back.
  */
 export async function saveMedia(id: string, display: DisplayRun): Promise<void> {
-  const saved = new Set(Object.keys((await savedMedia([id])).get(id) ?? {}));
+  const byRun = await savedMedia(await threadIds(id));
+  const saved = new Set([...byRun.values()].flatMap((media) => Object.keys(media)));
   for (const item of wanted(display)) if (!saved.has(item.name)) await save(id, item);
   await markSaved(id);
 }
@@ -148,16 +158,30 @@ export async function savedMedia(ids: string[]): Promise<Map<string, Record<stri
 }
 
 /**
- * A saved image's bytes and type, or null for anything that is not one of this run's saved images. A wallet
- * question's images are private like the question: only its asker gets them.
+ * One thread's saved images by name, from its turns' ids oldest first: a later turn's copy of a name wins, and an
+ * image only an earlier turn saved is still found, for a link of a later turn's that has expired.
+ */
+export async function savedMediaForThread(runIds: string[]): Promise<Record<string, string>> {
+  const byRun = await savedMedia(runIds);
+  return Object.assign({}, ...runIds.map((id) => byRun.get(id) ?? {})) as Record<string, string>;
+}
+
+/** A run's thread's first question: the run itself, or the one it follows up. */
+const root = alias(runs, "root");
+
+/**
+ * A saved image's bytes and type, or null for anything that is not one of this run's saved images, or whose run
+ * or thread is removed. Visibility is the thread's: a public thread's images are public, a follow-up's paid from a
+ * wallet too; a wallet thread's are private like the thread, and only its asker gets them.
  */
 export async function readMedia(id: string, file: string, viewerId: string | null): Promise<{ bytes: Buffer; type: string } | null> {
   if (!isRunId(id) || !SAVED_FILE.test(file)) return null;
-  const visible = viewerId === null ? eq(runs.tier, "free") : or(eq(runs.tier, "free"), eq(runs.askerId, viewerId));
+  const visible = viewerId === null ? eq(root.tier, "free") : or(eq(root.tier, "free"), eq(root.askerId, viewerId));
   const [row] = await db()
     .select({ bytes: runMedia.bytes, type: runMedia.type })
     .from(runMedia)
     .innerJoin(runs, eq(runs.id, runMedia.runId))
-    .where(and(eq(runMedia.runId, id), eq(runMedia.file, file), visible));
+    .innerJoin(root, eq(root.id, sql`coalesce(${runs.parentId}, ${runs.id})`))
+    .where(and(eq(runMedia.runId, id), eq(runMedia.file, file), isNull(runs.removedAt), isNull(root.removedAt), visible));
   return row ?? null;
 }

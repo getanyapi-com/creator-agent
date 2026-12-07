@@ -39,12 +39,16 @@ export const runs = pgTable(
     progress: jsonb("progress").notNull(),
     /** When every image of a finished run had been tried; null while the save is unfinished. */
     mediaSavedAt: timestamp("media_saved_at", { withTimezone: true }),
+    /** The thread's first question, for a follow-up asked in its thread; null for a thread's first question. */
+    parentId: text("parent_id"),
   },
   (t) => [
     index("runs_status_idx").on(t.status),
     index("runs_started_at_idx").on(t.startedAt),
     // An account's own questions, newest first by a backward scan, without the removed ones (`askedRuns`).
     index("runs_asker_started_at_idx").on(t.askerId, t.startedAt).where(sql`${t.removedAt} is null`),
+    // A thread's follow-ups in the order they were asked (`readThreadRuns`).
+    index("runs_parent_started_at_idx").on(t.parentId, t.startedAt).where(sql`${t.parentId} is not null and ${t.removedAt} is null`),
   ],
 );
 

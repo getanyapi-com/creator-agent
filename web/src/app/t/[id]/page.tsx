@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { viewerId } from "@/auth/session";
@@ -7,7 +7,7 @@ import { walletState } from "@/auth/tier";
 import { WalletProvider } from "@/auth/WalletState";
 import { getThread } from "@/data/fixtures";
 import { PRODUCT_NAME } from "@/lib/brand";
-import { askedBy, readRun } from "@/server/liveRun";
+import { askedBy, readRedirectRoot, readRun } from "@/server/liveRun";
 import { LiveThreadPage } from "@/thread/LiveThreadPage";
 import { ThreadPage } from "@/thread/ThreadPage";
 
@@ -40,8 +40,13 @@ export default async function ThreadRoute({ params }: Props) {
     );
   }
   // Someone else's wallet question reads as null here, so it gets the same not-found page as an unknown id.
+  // A follow-up's own id opens its thread.
   const live = await readRun(id, viewer);
-  if (live === null) notFound();
+  if (live === null) {
+    const rootId = await readRedirectRoot(id, viewer);
+    if (rootId === null) notFound();
+    redirect(`/t/${rootId}`);
+  }
   return (
     <WalletProvider state={await walletState(viewer)}>
       <Suspense fallback={null}>

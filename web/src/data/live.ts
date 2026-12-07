@@ -34,11 +34,13 @@ export interface LiveRun {
   media: Record<string, string>;
   /** True while a finished run's images are still being saved after its answer: `media` grows until it turns false. */
   imagesPending: boolean;
+  /** On a thread's first question: the follow-ups its asker asked in the thread, oldest first. */
+  followUps?: LiveRun[];
 }
 
-/** Whether the thread page should ask the server again: the research is running, or its answer's images are still arriving. */
+/** Whether the thread page should ask the server again: a turn of the thread is researching, or its answer's images are still arriving. */
 export function changesStill(run: LiveRun): boolean {
-  return run.status === "running" || run.imagesPending;
+  return [run, ...(run.followUps ?? [])].some((turn) => turn.status === "running" || turn.imagesPending);
 }
 
 /** What pressing Reveal gives: a note that it needs a wallet, an address, a note that the bio had none, or why to try again. */

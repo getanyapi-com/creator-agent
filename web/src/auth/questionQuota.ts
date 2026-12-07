@@ -53,7 +53,7 @@ export async function claimQuestion(tx: Tx, userId: string, runId: string, now =
   return { allowed: true };
 }
 
-/** Gives a question back, for a run that ended having spent nothing. */
-export async function releaseQuestion(runId: string): Promise<void> {
-  await db().delete(questionClaims).where(eq(questionClaims.runId, runId));
+/** Gives a question back, for a run that ended having spent nothing, in `tx` when given. */
+export async function releaseQuestion(runId: string, tx: Tx = db()): Promise<void> {
+  await tx.delete(questionClaims).where(eq(questionClaims.runId, runId));
 }
