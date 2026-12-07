@@ -1,10 +1,10 @@
 import type { LiveStatus } from "./live";
-import type { Platform } from "./platform";
+import type { MediaKind, Platform } from "./platform";
 import type { SentenceLabel, StepKind } from "@/server/live/displayTypes";
 import type { WalletStop } from "@/server/wallet/walletFetch";
 
 export type { SentenceLabel, StepKind } from "@/server/live/displayTypes";
-export type { Platform } from "./platform";
+export type { MediaKind, Platform } from "./platform";
 
 /** The view model the pages render. The adapter builds it from the core's display object, and nothing else. */
 export type Tier = "free" | "wallet";
@@ -15,6 +15,8 @@ export interface VideoView {
   id: string;
   /** The network the video is on; TikTok on a thread saved before Instagram. */
   platform: Platform;
+  /** "photo" for a TikTok photo slideshow, which opens on TikTok rather than playing here; "video" otherwise. */
+  kind: MediaKind;
   url: string;
   creator: string;
   views: number | null;

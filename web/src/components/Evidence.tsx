@@ -26,15 +26,24 @@ const KINDS: Record<EvidenceView["kind"], { title: string; link: (network: strin
   comments: { title: "From sampled comments", link: (network) => `Watch on ${network}` },
 };
 
+/** A TikTok photo slideshow's page; the core links one as /photo/<id> (`src/platform.ts`). */
+const PHOTO_PAGE = /\/photo\/\d+/;
+
+/** What a slideshow's evidence is called where a video's would say "video". */
+const SLIDESHOW_TITLES: Partial<Record<EvidenceView["kind"], string>> = { video: "From the slideshow", watch: "What the slideshow shows" };
+
 function Body({ evidence }: { evidence: EvidenceView }) {
   const kind = KINDS[evidence.kind];
   const platform = linkPlatform(evidence.url);
+  const slideshow = PHOTO_PAGE.test(evidence.url);
+  const title = (slideshow ? SLIDESHOW_TITLES[evidence.kind] : undefined) ?? kind.title;
+  const link = slideshow && evidence.kind !== "creator" ? "View slideshow on TikTok" : kind.link(platformName(platform));
   return (
     <>
-      <p className="font-medium">{kind.title}</p>
+      <p className="font-medium">{title}</p>
       {evidence.excerpt !== null && <p className="max-h-40 overflow-y-auto break-words text-fg-muted">{evidence.excerpt}</p>}
       <SourceLink url={evidence.url} platform={platform}>
-        {kind.link(platformName(platform))}
+        {link}
       </SourceLink>
     </>
   );

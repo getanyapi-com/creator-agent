@@ -26,7 +26,7 @@ export function WatchDetails({ item, evidence, reveal, onReveal }: Props) {
       {creator === null ? (
         <>
           <VideoFacts video={video} withViews />
-          <p className="text-small text-fg-muted">This video shows the pattern; its creator is not one of the answers.</p>
+          <p className="text-small text-fg-muted">This {video.kind === "photo" ? "slideshow" : "video"} shows the pattern; its creator is not one of the answers.</p>
         </>
       ) : (
         <>

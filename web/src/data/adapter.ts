@@ -33,6 +33,8 @@ function toVideo(v: DisplayVideo, ctx: Context): VideoView {
   return {
     id: v.id,
     platform: v.platform ?? "tiktok",
+    // A run saved before slideshows carried their kind is told one by its link.
+    kind: v.kind ?? (v.url.includes("/photo/") ? "photo" : "video"),
     url: v.url,
     creator: v.creator,
     views: v.views,
@@ -50,6 +52,7 @@ function bareVideo(id: string, ctx: Context): VideoView {
   return {
     id,
     platform: instagramShortcode(id) === null ? "tiktok" : "instagram",
+    kind: "video",
     url: videoUrl("", id),
     creator: "",
     views: null,

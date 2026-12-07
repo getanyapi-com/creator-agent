@@ -19,7 +19,7 @@ export function VideoFacts({ video, withViews = false }: { video: VideoView; wit
         {meta.length > 0 && <span>{meta.join(" · ")}</span>}
         <a href={video.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 font-medium text-accent-text hover:underline">
           <PlatformMark platform={video.platform} size={12} />
-          Watch on {platformName(video.platform)}
+          {video.kind === "photo" ? "View slideshow on TikTok" : `Watch on ${platformName(video.platform)}`}
         </a>
       </p>
     </div>

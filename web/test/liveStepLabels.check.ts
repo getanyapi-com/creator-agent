@@ -45,6 +45,28 @@ test("each step the core builds gets a live label that is true of it, with no se
   expect(cases.map(([s]) => shown(s))).toEqual(cases.map(([, label]) => label));
 });
 
+// Hashtag, slideshow and comment steps (2026-12-06): the tag and the query are the run's words and never reach a live step.
+test("hashtag, slideshow and sampled-comment steps get a live label that names the kind of step and never its words", () => {
+  const cases: [DisplayStep, string][] = [
+    [toolStep(tool("search_hashtag", { hashtag: "#mealprep" }, { new_videos: 3 }), keep, author), "Searched TikTok hashtag"],
+    [toolStep(tool("search_hashtag", { hashtag: "mealprep", platform: "instagram" }, { new_videos: 3 }), keep, author), "Searched Instagram hashtag"],
+    [toolStep(tool("search_hashtag", {}, { new_videos: 0 }), keep, author), "Searched TikTok hashtag"],
+    [toolStep(tool("search_hashtag", { platform: "instagram" }, { new_videos: 0 }), keep, author), "Searched Instagram hashtag"],
+    [toolStep(tool("search_videos", { query: "#mealprep" }, { new_videos: 3 }), keep, author), "Searched TikTok"],
+    [toolStep(tool("search_photos", { query: "meal plan app" }, { new_videos: 2 }), keep, author), "Searched TikTok slideshows"],
+    [toolStep(tool("search_photos", {}, { new_videos: 0 }), keep, author), "Searched TikTok slideshows"],
+    [toolStep(tool("read_comments", { video: "123" }, { comments: [] }), keep, author), "Read sampled comments on a video by @potter"],
+    [toolStep(tool("read_comments", { video: "reel:DXHRGxvzdVo" }, { comments: [] }), keep, author), "Read sampled comments on a reel by @potter"],
+    [toolStep(tool("read_comments", { video: "123" }, { comments: [], format: "photo_slideshow" }), keep, author), "Read sampled comments on a slideshow by @potter"],
+    [toolStep(tool("read_comments", { video: "https://www.tiktok.com/@potter/photo/123" }, { comments: [] }), keep, author), "Read sampled comments on a slideshow by @potter"],
+    [toolStep(tool("inspect_video", { video: "123" }, { format: "photo_slideshow" }), keep, author), "Watched a slideshow by @potter"],
+    [toolStep(tool("inspect_video", { video: "https://www.tiktok.com/@potter/photo/123" }, {}), keep, author), "Watched a slideshow by @potter"],
+  ];
+  const labels = cases.map(([s]) => shown(s));
+  expect(labels).toEqual(cases.map(([, label]) => label));
+  expect(labels.join(" ")).not.toMatch(/mealprep|meal plan/);
+});
+
 test("a check or answer step worded in a way the web does not list shows a plain label, never the core's words", () => {
   const base = { detail: null, failed: false, handle: null, atMs: 0, ms: 1, costUsd: 0 };
   expect(shown({ ...base, kind: "check", label: "Checked something new" })).toBe("Ran a check");

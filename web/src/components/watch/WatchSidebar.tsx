@@ -54,6 +54,7 @@ export function WatchSidebar(props: Props) {
   const handle = item.creator?.handle ?? item.video.creator;
   const reveal = item.creator === null ? undefined : props.reveals[creatorKey(item.creator.platform, item.creator.handle)];
   const reel = item.video.platform === "instagram";
+  const noun = reel ? "reel" : item.video.kind === "photo" ? "slideshow" : "video";
 
   useLayoutEffect(() => {
     const measure = () => onChrome((top.current?.offsetHeight ?? 0) + (facts.current?.offsetHeight ?? 0));
@@ -105,7 +106,7 @@ export function WatchSidebar(props: Props) {
           <WatchPlayer
             key={playKey}
             video={item.video}
-            title={handle === "" ? (reel ? "Instagram reel" : "TikTok video") : `@${handle}'s ${reel ? "reel" : "video"}`}
+            title={handle === "" ? (reel ? "Instagram reel" : `TikTok ${noun}`) : `@${handle}'s ${noun}`}
             width={layout.videoWidth}
             height={layout.videoHeight}
             onSilent={onSilent}

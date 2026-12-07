@@ -1,6 +1,6 @@
 import { instagramShortcode, type Platform } from "../../../src/platform.ts";
 
-export { creatorKey, instagramShortcode, PLATFORMS as PLATFORM_ORDER, type Platform } from "../../../src/platform.ts";
+export { creatorKey, instagramShortcode, PLATFORMS as PLATFORM_ORDER, type MediaKind, type Platform } from "../../../src/platform.ts";
 
 /** The network as a person reads it. */
 export function platformName(platform: Platform): string {

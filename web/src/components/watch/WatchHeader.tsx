@@ -28,7 +28,7 @@ export function WatchHeader({ item, index, total, onStep, onClose, closeRef }: P
       <Avatar handle={handle} src={creator?.avatarUrl} size={32} />
       <div className="min-w-0 flex-1 leading-tight">
         {handle === "" ? (
-          <p className="truncate text-small font-semibold">{video.platform === "instagram" ? "Reel on Instagram" : "Video on TikTok"}</p>
+          <p className="truncate text-small font-semibold">{video.platform === "instagram" ? "Reel on Instagram" : video.kind === "photo" ? "Slideshow on TikTok" : "Video on TikTok"}</p>
         ) : (
           <a href={creator?.profileUrl ?? video.url} target="_blank" rel="noreferrer" className="flex min-w-0 items-center gap-1.5 text-small font-semibold hover:underline">
             <span className="truncate">@{handle}</span>

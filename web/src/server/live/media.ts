@@ -1,5 +1,6 @@
 import { and, eq, inArray, or } from "drizzle-orm";
 import { CALL_TIMEOUT_MS } from "../../../../src/anyapi.ts";
+import { normalizeSlide, SLIDE_MAX_BYTES } from "../../../../src/video/watchSlides.ts";
 import { db } from "@/db";
 import { runMedia, runs } from "@/db/schema";
 import { within } from "@/server/within";
@@ -50,13 +51,44 @@ function wanted(display: DisplayRun): Wanted[] {
   return items;
 }
 
-/** One image's type, extension and bytes, or null for an answer that is not an image a browser shows. */
-async function download(url: string, signal: AbortSignal): Promise<{ type: string; ext: string; bytes: Buffer } | null> {
+/** Types a HEIC may arrive under: its own, and the untyped one TikTok's photo hosts also send. */
+const CONVERTED = new Set(["image/heic", "image/heif", "application/octet-stream"]);
+/** Major brands of an ISOBMFF file that holds a HEIC or HEIF image, which no browser shows. */
+const HEIC_BRANDS = new Set(["heic", "heix", "hevc", "hevx", "mif1", "msf1"]);
+
+/** True for a HEIC or HEIF file, whatever it was served as: TikTok sends slideshow covers so behind a .jpeg name and an image/jpeg type. */
+export function isHeic(bytes: Uint8Array): boolean {
+  const ascii = (from: number) => Buffer.from(bytes.subarray(from, from + 4)).toString("ascii");
+  return bytes.length >= 12 && ascii(4) === "ftyp" && HEIC_BRANDS.has(ascii(8));
+}
+
+interface SavedImage {
+  type: string;
+  ext: string;
+  bytes: Buffer;
+}
+
+/**
+ * An image a browser shows, from bytes served as `type`: kept as they are when they are one already, turned into a
+ * JPEG when they are a HEIC (`normalizeSlide`, as the core reads a slide), else null (an error page, a type no
+ * browser shows, a file larger than a slide may be).
+ */
+export async function browserImage(type: string, bytes: Buffer): Promise<SavedImage | null> {
+  if (bytes.length > SLIDE_MAX_BYTES) return null;
+  const ext = EXTENSIONS[type];
+  const heic = isHeic(bytes);
+  if (ext !== undefined && !heic) return { type, ext, bytes };
+  if (ext === undefined && !CONVERTED.has(type)) return null;
+  const jpeg = await normalizeSlide(bytes);
+  return jpeg === null ? null : { type: "image/jpeg", ext: "jpg", bytes: Buffer.from(jpeg) };
+}
+
+/** One image as a browser shows it, or null for an answer that is not one. */
+async function download(url: string, signal: AbortSignal): Promise<SavedImage | null> {
   const res = await fetch(url, { signal });
   const type = (res.headers.get("content-type") ?? "").split(";")[0]?.trim() ?? "";
-  const ext = EXTENSIONS[type];
-  if (!res.ok || ext === undefined) return null;
-  return { type, ext, bytes: Buffer.from(await res.arrayBuffer()) };
+  if (!res.ok || Number(res.headers.get("content-length") ?? 0) > SLIDE_MAX_BYTES) return null;
+  return browserImage(type, Buffer.from(await res.arrayBuffer()));
 }
 
 async function save(id: string, item: Wanted): Promise<void> {

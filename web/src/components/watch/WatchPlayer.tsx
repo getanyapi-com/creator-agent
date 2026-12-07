@@ -5,6 +5,7 @@ import { TikTokMark } from "@/components/TikTokMark";
 import type { VideoView } from "@/data/types";
 import { playerUrl } from "@/lib/tiktokPlayer";
 import { InstagramPlayer } from "./InstagramPlayer";
+import { PhotoSlideViewer } from "./PhotoSlideViewer";
 import { useTikTokPlayer } from "./useTikTokPlayer";
 
 interface Props {
@@ -17,9 +18,10 @@ interface Props {
   onSilent: (silent: boolean) => void;
 }
 
-/** The player for one video: Instagram's for a reel, TikTok's otherwise. Mount it keyed by the video so each one starts fresh. */
+/** The player for one video: Instagram's for a reel, the slideshow's cover for a TikTok slideshow, TikTok's otherwise. Mount it keyed by the video so each one starts fresh. */
 export function WatchPlayer(props: Props) {
   if (props.video.platform === "instagram") return <InstagramPlayer video={props.video} title={props.title} width={props.width} height={props.height} />;
+  if (props.video.kind === "photo") return <PhotoSlideViewer video={props.video} title={props.title} width={props.width} height={props.height} />;
   return <TikTokPlayer {...props} />;
 }
 

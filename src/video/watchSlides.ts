@@ -17,7 +17,7 @@ const run = promisify(execFile);
 /** Slides a watch reads: the first five and the last, where a slideshow's hook and its call to action sit. */
 export const MAX_WATCH_SLIDES = 6;
 /** Largest slide file fetched, and most bytes fetched for one slideshow in all. */
-const SLIDE_MAX_BYTES = 10_000_000;
+export const SLIDE_MAX_BYTES = 10_000_000;
 const SLIDES_MAX_BYTES = 30_000_000;
 
 export const SLIDE_WATCH_PROMPT = `These images are the slides of one TikTok photo slideshow, in order. Report only what you can see. Reply with valid JSON only:

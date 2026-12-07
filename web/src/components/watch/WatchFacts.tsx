@@ -55,7 +55,7 @@ export function WatchFacts({ item, reveal, onReveal, silent, detailsOpen, onDeta
         </button>
         <a href={video.url} target="_blank" rel="noreferrer" className="ml-auto inline-flex min-w-0 items-center gap-1.5 font-medium text-accent-text hover:underline">
           <PlatformMark platform={video.platform} size={12} />
-          <span className="truncate">Watch on {platformName(video.platform)}</span>
+          <span className="truncate">{video.kind === "photo" ? "View slideshow on TikTok" : `Watch on ${platformName(video.platform)}`}</span>
         </a>
       </div>
     </div>

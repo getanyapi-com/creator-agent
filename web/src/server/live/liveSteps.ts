@@ -34,11 +34,25 @@ const UNLISTED: Record<"check" | "answer", string> = { check: "Ran a check", ans
 
 /**
  * The network a search or creator step read, from the start of the core's code-written label ("Searched Instagram
- * Reels for ...", "Looked at Instagram creator @..."), and whether a transcript or watch step was of a reel. Only
- * these fixed openings are read, never the words after them.
+ * Reels for ...", "Looked at Instagram creator @..."), and whether a transcript or watch step was of a reel or a
+ * slideshow. Only these fixed openings are read, never the words after them.
  */
 const onInstagram = (step: DisplayStep): boolean => step.label.startsWith("Searched Instagram Reels") || step.label.startsWith("Looked at Instagram creator ");
 const ofReel = (step: DisplayStep): boolean => / a reel by /.test(step.label);
+const ofSlideshow = (step: DisplayStep): boolean => / a slideshow by /.test(step.label);
+
+/**
+ * Which search a step was, never its words: a hashtag search's label is "Searched <network> for #<tag>" (a keyword
+ * search quotes its words, so "for #" opens only a hashtag's) or "... by hashtag", and a slideshow search's opens
+ * "Searched TikTok slideshows".
+ */
+function searchLabel(step: DisplayStep): string {
+  const { label } = step;
+  if (label.startsWith("Searched TikTok slideshows")) return "Searched TikTok slideshows";
+  if (label.startsWith("Searched TikTok for #") || label === "Searched TikTok by hashtag") return "Searched TikTok hashtag";
+  if (label.startsWith("Searched Instagram Reels for #") || label === "Searched Instagram Reels by hashtag") return "Searched Instagram hashtag";
+  return onInstagram(step) ? "Searched Instagram Reels" : "Searched TikTok";
+}
 
 /** The core's code-written outcomes a live step keeps: only the ones that say why a step did not run, with no words of the run's. */
 const KEPT_DETAILS: ReadonlySet<string> = new Set(["Not run: Instagram allowance reached"]);
@@ -46,16 +60,17 @@ const KEPT_DETAILS: ReadonlySet<string> = new Set(["Not run: Instagram allowance
 function label(step: DisplayStep): string {
   const { kind, handle, failed } = step;
   const by = handle === null ? "" : ` by @${handle}`;
-  const what = ofReel(step) ? "a reel" : "a video";
+  const what = ofReel(step) ? "a reel" : ofSlideshow(step) ? "a slideshow" : "a video";
   switch (kind) {
     case "search":
-      return onInstagram(step) ? "Searched Instagram Reels" : "Searched TikTok";
+      return searchLabel(step);
     case "creator": {
       const who = onInstagram(step) ? "Instagram creator " : "";
       return handle === null ? "Looked at a creator" : `Looked at ${who}@${handle}`;
     }
     case "transcript":
-      return ofReel(step) ? `Read the transcript of a reel${by}` : `Read a transcript${by}`;
+      if (step.label.startsWith("Read the comments on ")) return `Read sampled comments on ${what}${by}`;
+      return ofReel(step) || ofSlideshow(step) ? `Read the transcript of ${what}${by}` : `Read a transcript${by}`;
     case "watch":
       return `Watched ${what}${by}`;
     case "think":

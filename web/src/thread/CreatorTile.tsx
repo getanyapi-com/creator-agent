@@ -1,5 +1,6 @@
 "use client";
 
+import { Images } from "lucide-react";
 import { PlatformMark } from "@/components/PlatformMark";
 import { PlayGlyph } from "@/components/watch/PlayGlyph";
 import { WatchCover } from "@/components/watch/WatchCover";
@@ -24,6 +25,7 @@ const RING = "ring-2 ring-accent ring-offset-2 ring-offset-bg";
 /** One creator as their network shows a video: the proof cover with face, handle and network mark on it, the numbers beneath. The cover plays it in the watch sidebar. */
 export function CreatorTile({ creator, section, reveal, onReveal }: Props) {
   const proof = creator.proof;
+  const slideshow = proof?.kind === "photo";
   const summary = criteriaSummary(creator.criteria);
   const followers = creator.followers === null ? "Followers unknown" : `${formatFollowers(creator.followers)} followers`;
   const sizeLine = creator.homeCountry === null ? followers : `${followers} · ${formatCountry(creator.homeCountry)}`;
@@ -51,11 +53,18 @@ export function CreatorTile({ creator, section, reveal, onReveal }: Props) {
           {creator.missed !== undefined && (
             <span className="absolute inset-x-2.5 top-12 rounded-control bg-bg px-2 py-1 text-small leading-snug font-medium text-fg">{creator.missed}</span>
           )}
-          {playsHere && <PlayGlyph />}
+          {/* A slideshow opens on TikTok, so its cover has no play mark; a chip by its views says what it is. */}
+          {playsHere && !slideshow && <PlayGlyph />}
           <span
             className={`absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-2.5 ${onMedia ? "bg-linear-to-t from-scrim to-scrim-clear pt-8 text-media-fg" : ""}`}
           >
             <span className="leading-tight">
+              {slideshow && (
+                <span className={`mb-1 inline-flex items-center gap-1 rounded-control px-1.5 py-0.5 text-mono font-medium ${onMedia ? "bg-media-chip" : "bg-accent-soft text-accent-text"}`}>
+                  <Images size={11} aria-hidden />
+                  Slideshow
+                </span>
+              )}
               <span className="block text-h3 font-semibold">{formatCount(proof?.views ?? null)}</span>
               <span className={`text-small ${onMedia ? "text-media-fg-muted" : "text-fg-muted"}`}>views</span>
             </span>
@@ -82,7 +91,7 @@ export function CreatorTile({ creator, section, reveal, onReveal }: Props) {
           creator={creator}
           heading={section.heading}
           reason={section.reason}
-          label={`Watch @${creator.handle}'s ${proof.platform === "instagram" ? "reel" : "video"}`}
+          label={slideshow ? `View @${creator.handle}'s slideshow` : `Watch @${creator.handle}'s ${proof.platform === "instagram" ? "reel" : "video"}`}
           className="group block text-left outline-offset-2 hover:opacity-90"
         >
           {({ watching, playsHere }) => cover(watching, playsHere)}

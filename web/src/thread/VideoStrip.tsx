@@ -1,3 +1,4 @@
+import { Images } from "lucide-react";
 import { PlayGlyph } from "@/components/watch/PlayGlyph";
 import { WatchCover } from "@/components/watch/WatchCover";
 import type { VideoView } from "@/data/types";
@@ -13,6 +14,13 @@ interface Props {
   reason: string | null;
 }
 
+/** What a cover says to a screen reader: a slideshow is viewed (it opens on TikTok), a reel or video watched. */
+function coverLabel(video: VideoView): string {
+  if (video.kind === "photo") return video.creator === "" ? "View this slideshow" : `View @${video.creator}'s slideshow`;
+  const noun = video.platform === "instagram" ? "reel" : "video";
+  return video.creator === "" ? `Watch this ${noun}` : `Watch @${video.creator}'s ${noun}`;
+}
+
 /**
  * Videos as a row of small covers that scrolls sideways, each with its network's mark. Each plays in the watch
  * sidebar, or links to the video on its network on a page without one.
@@ -26,7 +34,7 @@ export function VideoStrip({ videos, heading, reason }: Props) {
           video={video}
           heading={heading}
           reason={reason}
-          label={video.creator === "" ? `Watch this ${video.platform === "instagram" ? "reel" : "video"}` : `Watch @${video.creator}'s ${video.platform === "instagram" ? "reel" : "video"}`}
+          label={coverLabel(video)}
           className="group block w-24 shrink-0 text-left hover:opacity-90"
         >
           {({ watching, playsHere }) => (
@@ -35,7 +43,13 @@ export function VideoStrip({ videos, heading, reason }: Props) {
               fallback={<PlatformMark platform={video.platform} size={18} />}>
               {(onMedia) => (
                 <>
-                  {playsHere && <PlayGlyph size={28} />}
+                  {playsHere && video.kind !== "photo" && <PlayGlyph size={28} />}
+                  {video.kind === "photo" && (
+                    <span className={`absolute top-1.5 left-1.5 inline-flex items-center gap-0.5 rounded-control px-1 text-mono leading-tight font-medium ${onMedia ? "bg-media-chip text-media-fg" : "bg-accent-soft text-accent-text"}`}>
+                      <Images size={10} aria-hidden />
+                      Slideshow
+                    </span>
+                  )}
                   {onMedia && <PlatformMark platform={video.platform} size={11} className="absolute top-1.5 right-1.5 text-media-fg opacity-80" />}
                   <span
                     className={`absolute inset-x-0 bottom-0 p-1.5 text-mono leading-tight ${onMedia ? "bg-linear-to-t from-scrim to-scrim-clear pt-5 text-media-fg" : ""}`}
