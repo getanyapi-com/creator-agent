@@ -3,7 +3,7 @@ import { runAgent } from "../src/agent.ts";
 import { closingHoldUsd } from "../src/closing.ts";
 import { toDisplay } from "../src/display/build.ts";
 import { NARRATIVE_UNCHECKED } from "../src/finish/narrative.ts";
-import { textProblems } from "../src/finish/textClaims.ts";
+import { splitSentences, textProblems } from "../src/finish/textClaims.ts";
 import type { ChatRequest } from "../src/llm.ts";
 import { MAX_TURNS } from "../src/prompt.ts";
 import { fakeAnyApi, GATE, ScriptedModel, searchRow, services, toolCall, VERIFIER } from "./fakes.ts";
@@ -13,10 +13,10 @@ const search = toolCall("s", "search_videos", { query: "ceramic mugs" });
 const finish = (args: Record<string, unknown>) => toolCall("f", "finish", args);
 
 /** A verifier that gives each sentence the kind and names in `kinds` (by sentence text) and each claim `claim`. */
-function verifier(kinds: Record<string, { kind: string; names?: string[] }>, claim = "supported"): (req: ChatRequest) => string {
+function verifier(kinds: Record<string, { kind: string; names?: string[]; instead?: string }>, claim = "supported"): (req: ChatRequest) => string {
   return (req) => {
     const body = JSON.parse(String(req.messages[1]?.content)) as { items?: { id: string }[]; sentences?: { id: string; text: string }[] };
-    if (body.sentences) return JSON.stringify({ sentences: body.sentences.map((s) => ({ id: s.id, why: "t", kind: kinds[s.text]?.kind ?? "shown", names: kinds[s.text]?.names ?? [] })) });
+    if (body.sentences) return JSON.stringify({ sentences: body.sentences.map((s) => ({ id: s.id, why: "t", kind: kinds[s.text]?.kind ?? "shown", names: kinds[s.text]?.names ?? [], instead: kinds[s.text]?.instead ?? "" })) });
     return JSON.stringify({ verdicts: (body.items ?? []).map((i) => ({ id: i.id, why: "t", answer: claim })) });
   };
 }
@@ -57,6 +57,22 @@ describe("narrative text is verified sentence by sentence (round 4, B1)", () => 
     expect(out.answer.videos[0]?.note).toBe("Shows a mug.");
   });
 
+  it("puts the checker's own version in the place of a sentence the evidence does not show, once that one passes too", async () => {
+    const args = { answer: "Two things stand out. @amber glazes mugs for a living.", videos: [{ video_id: "721", note: "The best mug video of the year." }], assumptions: ["@amber sells 9,000 mugs."] };
+    const kinds = {
+      "@amber glazes mugs for a living.": { kind: "not_shown", instead: "@amber glazes a mug." },
+      "The best mug video of the year.": { kind: "not_shown", instead: "The best mug video." },
+      "The best mug video.": { kind: "not_shown", instead: "A mug video." },
+      "@amber sells 9,000 mugs.": { kind: "not_shown", instead: "@amber sells 8,000 mugs." },
+    };
+    const out = await answer(args, verifier(kinds));
+    expect(toDisplay(out).answer).toEqual([{ text: "Two things stand out.", label: "fact" }, { text: "@amber glazes a mug.", label: "fact" }]);
+    // One more reading each, never a third version; a version with a number nobody holds is not even read.
+    expect(out.answer.videos[0]?.note).toBeNull();
+    expect(out.answer.assumptions).toEqual([]);
+    expect(out.answer.droppedClaims.map((d) => d.reason)).toContain('the evidence does not show it; now "@amber glazes a mug."');
+  });
+
   it("says the text could not be checked, and keeps none of it, when the verifier's reply cannot be read", async () => {
     const out = await answer(unproven, () => "not json");
     expect(out.answer.directAnswer).toBe(NARRATIVE_UNCHECKED);
@@ -64,9 +80,22 @@ describe("narrative text is verified sentence by sentence (round 4, B1)", () => 
   });
 });
 
+describe("an answer keeps the lines it was written in (audit of 2026-12-21: five ideas came out as one paragraph)", () => {
+  it("starts a sentence of its own at each line, and ends none after a list's number or an abbreviation", () => {
+    expect(splitSentences("Three ideas:\n\n1. Pour it slowly. End on the flame.\n2. Show e.g. a repair vs. a new one!\n- Pack an order")).toEqual([
+      "Three ideas:", "\n1. Pour it slowly.", "End on the flame.", "\n2. Show e.g. a repair vs. a new one!", "\n- Pack an order",
+    ]);
+  });
+
+  it("shows them so when a line between them is cut", async () => {
+    const out = await answer({ answer: "Two ideas:\n- Film the glaze.\n- Film the surgeon.\n- Film the kiln." }, verifier({ "\n- Film the surgeon.": { kind: "not_shown" } }));
+    expect(toDisplay(out).answer.map((s) => s.text)).toEqual(["Two ideas:", "\n- Film the glaze.", "\n- Film the kiln."]);
+  });
+});
+
 describe("numbers in free text come from the evidence (round 4, B2; audit of 2026-12-21)", () => {
   /** Somebody said $250 and 40k; the evidence counts 1,201,334 views, 181.9 times usual, 3.5 posts a week and 38 days ago. */
-  const rules = { handles: new Set(["amber"]), figures: { stated: new Set([250, 40_000]), counted: [1_201_334, 181.9, 3.5, 38] } };
+  const rules = { handles: new Set(["amber"]), text: "", figures: { stated: new Set([250, 40_000]), counted: [1_201_334, 181.9, 3.5, 38] } };
   it.each([
     ["@amber has ٣٤٠٠ followers.", ["3400"]],
     ["It got 1.3M views, or 1,201,335.", ["1.3M", "1,201,335"]],

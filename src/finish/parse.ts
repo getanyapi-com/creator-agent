@@ -101,6 +101,12 @@ function criterion(raw: Raw): FinishCriterion {
   };
 }
 
+/** A pattern as "Name: what it is" (`patternHeading` reads the name back), unless its text starts with the name already. */
+function namedPattern(name: string, pattern: string): string {
+  const plain = name.replace(/[:.!?]+/g, " ").replace(/\s+/g, " ").trim();
+  return plain && !pattern.toLowerCase().startsWith(plain.toLowerCase()) ? `${plain}: ${pattern}`.trim() : pattern;
+}
+
 export function parseFinish(raw: Raw): FinishArgs {
   const { checks, problems } = parseChecks(raw.checks);
   return {
@@ -117,7 +123,7 @@ export function parseFinish(raw: Raw): FinishArgs {
     closeNamed: list(raw.close).map((c) => ({ handle: handleOf(c.handle), platform: platformOf(c), proof_video_id: text(c.proof_video_id), evidence_id: text(c.evidence_id) || null })),
     close: [],
     videos: list(raw.videos).map((v) => ({ video_id: text(v.video_id), note: text(v.note) })),
-    patterns: list(raw.patterns).map((p) => ({ pattern: text(p.pattern), video_ids: strings(p.video_ids) })),
+    patterns: list(raw.patterns).map((p) => ({ pattern: namedPattern(text(p.name), text(p.pattern)), video_ids: strings(p.video_ids) })),
     sections: parseSections(raw.sections),
     assumptions: strings(raw.assumptions),
     limits_note: text(raw.limits_note),

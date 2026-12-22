@@ -6,12 +6,10 @@ import { creatorKey, type Platform } from "../platform.ts";
 import { applyChecks, type Removed } from "./applyChecks.ts";
 import { basedIn, checkLabel, countryInText } from "./checks.ts";
 import { admitClose, closeShown, type FinishClose } from "./close.ts";
-import { evidenceText } from "./evidenceText.ts";
 import { creatorRef, resolveEvidence } from "./evidenceRef.ts";
-import { countedIn, statedIn } from "./figures.ts";
 import type { FinishArgs, FinishCreator, FinishCriterion } from "./parse.ts";
 import { memberKey } from "./sections.ts";
-import { keepSupportedSentences, textProblems, type TextRules } from "./textClaims.ts";
+import { keepSupportedSentences, textProblems, textRules } from "./textClaims.ts";
 
 /** The start of every failure about a figure, so checks can tell those apart. */
 export const FIGURES_FAILURE = "figures";
@@ -57,12 +55,7 @@ export function validateFinish(store: EvidenceStore, args: FinishArgs, run: RunF
     const known = new Set(p.video_ids.filter((id) => store.getVideo(id)));
     return known.size >= 2 || fail(`pattern "${p.pattern}"`, "a pattern must cite at least two video ids from the evidence");
   });
-  const snapshot = store.snapshot();
-  const notFound = new Set(run.notFound);
-  const rules: TextRules = {
-    handles: new Set([...snapshot.videos.map((v) => v.author), ...snapshot.creators.map((c) => c.handle)].filter((h) => !notFound.has(h))),
-    figures: { stated: new Set([...statedIn(`${run.question ?? ""}\n${evidenceText(snapshot)}`), ...args.checks.map((c) => Number(c.value))]), counted: countedIn(store, run.nowSec) },
-  };
+  const rules = textRules(store, args.checks, run.question ?? "", run.nowSec, run.notFound);
   const textCheck = (label: string, text: string): string => {
     const { figures, handles } = textProblems(text, rules);
     if (figures.length) fail(label, `${FIGURES_FAILURE} ${figures.join(", ")} are not in the evidence; write a number only as the results show it, never one you estimated, added up or know from elsewhere, and no video ids`);

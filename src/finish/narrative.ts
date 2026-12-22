@@ -5,10 +5,9 @@ import { creatorKey, PLATFORMS, type Platform } from "../platform.ts";
 import type { ChatRequest } from "../llm.ts";
 import { askEach, type Entry } from "./askEach.ts";
 import { isVideoId } from "./evidenceRef.ts";
-import { evidenceText } from "./evidenceText.ts";
 import type { FinishArgs } from "./parse.ts";
 import { checksDigest, creatorDigest, videoDigest, videoIdsIn, type SubjectContext } from "./subjects.ts";
-import { splitSentences } from "./textClaims.ts";
+import { splitSentences, textProblems, textRules, type TextRules } from "./textClaims.ts";
 import { entriesIn, type Verifier, type VerifierCall } from "./verify.ts";
 
 /** What the answer says in place of its text when that text could not be checked; written by the code. */
@@ -29,7 +28,8 @@ The digest gives, for each creator and video, what TikTok shows (bio, captions, 
 A sentence with "about" describes those creators (@handle) or videos (id): judge it against their evidence in the digest. An explanation of why a video did well is "shown" when what it points to (what is said or seen, the format, the figures) is in the evidence. A claim about who a creator's audience is is "not_shown" unless the evidence states it. "comments" is a sample of the comments returned on that post: it can show what those sampled comments ask or say (such as asking for the app's name or for Android), never who the audience is, how many bought or converted, or whether what a commenter says is true.
 In "names", list every person or creator account the sentence names without an @handle; not brands, apps, companies or places.
 In "why", first name the sentence's weakest factual part and what in the digest shows or fails to show it; then decide.
-Reply with JSON only: {"sentences":[{"id":"...","why":"a few words","kind":"shown|not_shown|residence|limit|assumption|general","names":[]}]}`;
+In "instead", for a "not_shown" sentence only, write it again so that the digest shows everything it states: leave out or soften just the part that is not shown, keep what it is for and its @handles, and add no fact. It is read on a web page: never mention the digest, the evidence, this check or a video's id. Give "" when nothing worth saying is left, and for every other kind.
+Reply with JSON only: {"sentences":[{"id":"...","why":"a few words","kind":"shown|not_shown|residence|limit|assumption|general","names":[],"instead":""}]}`;
 
 interface Sentence {
   /** A plain number, which the model copies more reliably than a location (round 5: "s0.1" for "s1.0" voided a reply). */
@@ -44,6 +44,8 @@ interface Sentence {
 interface Verdict {
   kind: Kind;
   names: string[];
+  /** A sentence the evidence does not show, cut down by the checker to what it does show; "" when there is none. */
+  instead: string;
 }
 
 const handlesIn = (text: string): string[] => [...text.matchAll(/@([A-Za-z0-9._]{1,30})/g)].map((m) => (m[1] ?? "").toLowerCase().replace(/\.+$/, ""));
@@ -93,11 +95,14 @@ function digestOf(ctx: SubjectContext, args: FinishArgs, sentences: Sentence[], 
   return { checks_applied_by_code: checksDigest(args), creators: creators.map((c) => creatorDigest(ctx, c.handle, c.platform)), videos };
 }
 
-/** The narrative check's request, or null when there is no sentence; exported to size the closing hold. `only`: the ids of the sentences to ask about, when not all. */
-export function narrativeRequest(ctx: SubjectContext, args: FinishArgs, model: string, question: string, only?: ReadonlySet<string>): { request: ChatRequest; sentences: Sentence[] } | null {
-  const sentences = sentencesOf(args).filter((s) => only?.has(s.id) ?? true);
-  if (sentences.length === 0) return null;
-  const request: ChatRequest = {
+/** The narrative check's request, or null when there is no sentence; exported to size the closing hold. */
+export function narrativeRequest(ctx: SubjectContext, args: FinishArgs, model: string, question: string): { request: ChatRequest; sentences: Sentence[] } | null {
+  const sentences = sentencesOf(args);
+  return sentences.length === 0 ? null : { request: requestFor(ctx, args, model, question, sentences), sentences };
+}
+
+function requestFor(ctx: SubjectContext, args: FinishArgs, model: string, question: string, sentences: Sentence[]): ChatRequest {
+  return {
     models: [model],
     messages: [
       { role: "system", content: INSTRUCTIONS },
@@ -108,14 +113,14 @@ export function narrativeRequest(ctx: SubjectContext, args: FinishArgs, model: s
     json: true,
     reasoningEffort: "low",
   };
-  return { request, sentences };
 }
 
 /** The verdicts a reply gives; an entry of no known kind is not one, and one without names names nobody. */
 function parseNarrative(content: string): Entry<Verdict>[] | null {
   return entriesIn(content, "sentences", (e) => {
     const kind = Object.keys(KINDS).find((k) => k === e.kind) as Kind | undefined;
-    return kind ? { kind, names: Array.isArray(e.names) ? e.names.filter((n): n is string => typeof n === "string") : [] } : null;
+    if (!kind) return null;
+    return { kind, names: Array.isArray(e.names) ? e.names.filter((n): n is string => typeof n === "string") : [], instead: typeof e.instead === "string" ? e.instead.trim() : "" };
   });
 }
 
@@ -127,11 +132,21 @@ const letters = (name: string): string => name.toLowerCase().replace(/[^\p{L}\p{
  * answers of the audit of 2026-12-21 were cut that way), so the name has to be in the sentence, and in no text or handle
  * the run holds.
  */
-function strangers(names: string[], sentence: string, known: string, handles: ReadonlySet<string>): string[] {
+function strangers(names: string[], sentence: string, rules: TextRules): string[] {
+  const handles = new Set([...rules.handles].map(letters));
   return names.map((n) => n.trim()).filter((n) => {
     const bare = n.replace(/^@/, "").toLowerCase();
-    return letters(n) !== "" && sentence.toLowerCase().includes(bare) && !known.includes(bare) && !handles.has(letters(n));
+    return letters(n) !== "" && sentence.toLowerCase().includes(bare) && !rules.text.includes(bare) && !handles.has(letters(n));
   });
+}
+
+/** Why a sentence may not stand as the verifier read it, or null when it may. */
+function fault(s: Sentence, verdict: Verdict | undefined, rules: TextRules): string | null {
+  if (!verdict) return "the verifier did not answer for it";
+  if (verdict.kind === "residence") return "the code states what its lookups found about where creators are based";
+  if (KINDS[verdict.kind] === null) return "the evidence does not show it";
+  const unknown = strangers(verdict.names, s.text, rules);
+  return unknown.length > 0 ? `it names ${unknown.join(", ")}, whom the evidence does not` : null;
 }
 
 export interface NarrativeResult {
@@ -144,8 +159,10 @@ export interface NarrativeResult {
 /**
  * Sends the direct answer, video notes, assumptions and limits note sentence by sentence to the verifier with a
  * digest of the cited evidence (round 4, B1). A sentence stating a fact about a creator or video the
- * evidence does not show is dropped, as is one naming a person or account neither the question nor the
- * evidence knows (`strangers`). Statements about limits, what was not found, and assumptions stay, labelled, but
+ * evidence does not show is replaced by the verifier's own version of it, cut down to what is shown, once that one has
+ * passed the same rules and the same check in a second call; else it is dropped, as is one naming a person or account
+ * neither the question nor the evidence knows (`strangers`). (Cutting alone left holes: 53 sentences in 23 of the 33
+ * answers of the audit of 2026-12-21.) Statements about limits, what was not found, and assumptions stay, labelled, but
  * one about where creators are based is dropped: the model wrote it before the lookups ran, and the code
  * writes that statement itself (`countrySentences`).
  * A sentence with no usable answer after every try (`askEach`) is dropped; when none has one, the answer says its text
@@ -155,36 +172,37 @@ export async function verifyNarrative(v: Verifier, ctx: SubjectContext, args: Fi
   const built = narrativeRequest(ctx, args, v.model, question);
   if (!built) return { kept: args, labels: {}, notes: [], call: null };
   const started = Date.now();
-  const requestFor = (ids: ReadonlySet<string>): ChatRequest => narrativeRequest(ctx, args, v.model, question, ids)?.request ?? built.request;
-  const { answers: verdicts, costUsd } = await askEach(v, built.sentences.map((s) => s.id), requestFor, parseNarrative);
-  const checked = verdicts.size > 0;
+  const rules = textRules(ctx.store, args.checks, question, ctx.nowSec);
+  let costUsd = 0;
+  const judge = async (sentences: Sentence[]): Promise<Map<string, Verdict>> => {
+    const done = await askEach(v, sentences.map((s) => s.id), (ids) => requestFor(ctx, args, v.model, question, sentences.filter((s) => ids.has(s.id))), parseNarrative);
+    costUsd += done.costUsd;
+    return done.answers;
+  };
+  const first = await judge(built.sentences);
+  const checked = first.size > 0;
+  const rewritten = built.sentences.flatMap((s): Sentence[] => {
+    const instead = first.get(s.id)?.kind === "not_shown" ? (first.get(s.id)?.instead ?? "") : "";
+    const { figures, handles } = textProblems(instead, rules);
+    return instead && figures.length + handles.length === 0 ? [{ ...s, text: s.text.startsWith("\n") ? `\n${instead}` : instead }] : [];
+  });
+  const second = rewritten.length > 0 ? await judge(rewritten) : new Map<string, Verdict>();
   const call = { ms: Date.now() - started, costUsd, ok: checked };
-  const snapshot = ctx.store.snapshot();
-  const known = `${question.toLowerCase()}\n${evidenceText(snapshot)}`;
-  const handles = new Set([...snapshot.creators.map((c) => c.handle), ...snapshot.videos.map((x) => x.author)].map(letters));
   const labels: Record<string, SentenceLabel> = {};
   const notes: DroppedClaim[] = [];
-  const keep = (s: Sentence): boolean => {
-    const verdict = verdicts.get(s.id);
+  const stand = (s: Sentence, verdict: Verdict | undefined): Sentence => {
     const label = verdict ? KINDS[verdict.kind] : null;
-    const unknown = strangers(verdict?.names ?? [], s.text, known, handles);
-    if (label && unknown.length === 0) {
-      labels[s.text] = label;
-      return true;
-    }
-    const reason = !checked
-      ? "the answer's text could not be checked"
-      : !verdict
-        ? "the verifier did not answer for it"
-        : verdict.kind === "residence"
-          ? "the code states what its lookups found about where creators are based"
-          : label
-            ? `it names ${unknown.join(", ")}, whom the evidence does not`
-            : "the evidence does not show it";
-    notes.push({ claim: `sentence "${s.text}"`, reason: `${reason}; dropped` });
-    return false;
+    if (label) for (const t of splitSentences(s.text)) labels[t] = label;
+    return s;
   };
-  const kept = built.sentences.filter(keep);
+  const kept = built.sentences.flatMap((s): Sentence[] => {
+    const wrong = checked ? fault(s, first.get(s.id), rules) : "the answer's text could not be checked";
+    if (wrong === null) return [stand(s, first.get(s.id))];
+    const again = rewritten.find((r) => r.id === s.id);
+    const holds = again !== undefined && fault(again, second.get(s.id), rules) === null;
+    notes.push({ claim: `sentence "${s.text.trim()}"`, reason: holds ? `${wrong}; now "${again.text.trim()}"` : `${wrong}; dropped` });
+    return holds ? [stand(again, second.get(s.id))] : [];
+  });
   const join = (prefix: string): string => kept.filter((s) => s.at.startsWith(`${prefix}.`)).map((s) => s.text).join(" ");
   let answer = join("a");
   if (!checked) {

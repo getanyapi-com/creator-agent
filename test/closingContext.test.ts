@@ -79,6 +79,17 @@ describe("patterns the check cannot confirm (round 5)", () => {
     expect(patternHeading("Holiday boxes dominate this month.")).toBe("");
   });
 
+  it("gives every pattern the name it was given, so none is left without a title", () => {
+    const patterns = [
+      { name: "Secret pulls.", pattern: "The rare figure drives rewatching.", video_ids: ["1", "2"] },
+      { name: "Secret pulls", pattern: "Secret pulls: the rare figure drives rewatching.", video_ids: ["1", "2"] },
+      { pattern: "Holiday boxes: they dominate.", video_ids: ["1", "2"] },
+    ];
+    const read = parseFinish({ answer: "x", patterns }).patterns.map((p) => p.pattern);
+    expect(read).toEqual(["Secret pulls: The rare figure drives rewatching.", "Secret pulls: the rare figure drives rewatching.", "Holiday boxes: they dominate."]);
+    expect(read.map(patternHeading)).toEqual(["Secret pulls", "Secret pulls", "Holiday boxes"]);
+  });
+
   it("keeps the videos of a pattern under its heading when fewer than two of them show it", async () => {
     const args = finish({ patterns: [{ pattern: "Secret pulls: the rare figure drives rewatching", video_ids: ["1", "2"] }] });
     const done = await run(args, verifier((n) => (n === 0 ? "supported" : "not shown")));

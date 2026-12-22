@@ -15,8 +15,8 @@ import type { ClosingCall } from "./trace.ts";
  * requests as round 5 builds them: each claim and sentence beside the evidence of the creator or video
  * it is about. Every byte is counted as a token, as for every text call. An observed maximum, not a
  * guarantee: a larger request at close is still bounded before it runs and refused if it does not fit.
- * Another try at what a reply left without a usable answer (`askEach`) is not held: it runs only if the
- * question's money left can reserve it. Sampled comments (2026-12-06) were in none of the measured runs: a
+ * Another try at what a reply left without a usable answer (`askEach`), and the second reading of rewritten sentences
+ * (`verifyNarrative`), are not held: they run only if the question's money left can reserve them. Sampled comments (2026-12-06) were in none of the measured runs: a
  * request adds at most `MAX_COMMENTS_TEXT_CHARS` characters of them for each post given in full whose
  * comments were read, and is bounded and refused the same way when the hold and the money left cannot
  * cover it, its claims then left unknown as when any check does not run.
