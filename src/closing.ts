@@ -1,5 +1,6 @@
 import type { DroppedClaim } from "./answer.ts";
 import type { EvidenceStore } from "./evidence.ts";
+import { checkBestFit } from "./finish/bestFit.ts";
 import { verifyNarrative } from "./finish/narrative.ts";
 import { withCodeSentences } from "./finish/fallbacks.ts";
 import type { FinishArgs } from "./finish/parse.ts";
@@ -43,7 +44,7 @@ export function closingHoldUsd(prices: ModelPrices, verifierModel: string, scanM
   );
 }
 
-/** Two calls that ran side by side, as one closing step: from the first start to the last end. */
+/** Calls that ran side by side, as one closing step: from the first start to the last end. */
 function together(calls: (VerifierCall | null)[], startedMs: number): ClosingCall | null {
   const ran = calls.filter((c): c is VerifierCall => c !== null);
   if (ran.length === 0) return null;
@@ -52,8 +53,9 @@ function together(calls: (VerifierCall | null)[], startedMs: number): ClosingCal
 
 /**
  * Has the verifier read an accepted finish: its content claims, and its answer, notes and assumptions
- * sentence by sentence. The two calls are independent and run in parallel (round 4, C1), on the money
- * held for closing. `priorQuestions`: a follow-up's earlier questions in its thread, oldest first.
+ * sentence by sentence. Those checks run in parallel on the money held for closing. The independent
+ * recommendation check can also run when there is spare budget.
+ * `priorQuestions`: a follow-up's earlier questions in its thread, oldest first.
  */
 export async function verifyFinish(
   v: Verifier,
@@ -65,7 +67,11 @@ export async function verifyFinish(
   priorQuestions: readonly string[] = [],
 ): Promise<{ kept: FinishArgs; notes: DroppedClaim[]; call: ClosingCall | null }> {
   const ctx = subjectContext(store, args, nowSec, question);
-  const [claims, narrative] = await Promise.all([verifyClaims(v, ctx, args, priorQuestions), verifyNarrative(v, ctx, args, question)]);
+  const [claims, narrative, recommendation] = await Promise.all([
+    verifyClaims(v, ctx, args, priorQuestions),
+    verifyNarrative(v, ctx, args, question),
+    checkBestFit(v, ctx, args, priorQuestions),
+  ]);
   const verified: FinishArgs = {
     ...claims.kept,
     answer: narrative.kept.answer,
@@ -73,8 +79,9 @@ export async function verifyFinish(
     assumptions: narrative.kept.assumptions,
     limits_note: narrative.kept.limits_note,
     sections: narrative.kept.sections,
+    ...(recommendation.bestFit !== undefined ? { bestFit: recommendation.bestFit } : {}),
     labels: { ...args.labels, ...narrative.labels },
   };
   const kept = withCodeSentences(args, verified, store, question);
-  return { kept, notes: [...claims.notes, ...narrative.notes], call: together([claims.call, narrative.call], startedMs) };
+  return { kept, notes: [...claims.notes, ...narrative.notes], call: together([claims.call, narrative.call, recommendation.call], startedMs) };
 }

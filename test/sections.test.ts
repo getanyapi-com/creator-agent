@@ -42,7 +42,7 @@ function verifier(req: ChatRequest): string {
   return JSON.stringify({ sentences: body.sentences.map((x) => ({ id: x.id, why: "t", kind: /surgeon/.test(x.text) ? "not_shown" : "shown", names: [] })) });
 }
 
-async function run(finish: Record<string, unknown>) {
+async function run(finish: Record<string, unknown>, check = verifier) {
   const api = fakeAnyApi({
     "tiktok.search_keyword": () => ({ videos: [searchRow("1", "amber", 900, "Glazing a mug."), searchRow("2", "ben", 800, "Throwing a bowl.")] }),
     "tiktok.profile": (b) => ({ handle: b.handle, followers: 700, bio: "Pottery." }),
@@ -52,12 +52,40 @@ async function run(finish: Record<string, unknown>) {
   const model = new ScriptedModel(
     [() => [toolCall("s", "search_videos", { query: "pottery" }), toolCall("i", "inspect_creator", { handle: "amber" }), toolCall("j", "inspect_creator", { handle: "ben" })], () => [toolCall("f", "finish", { creators, ...finish })], () => [toolCall("f", "finish", { creators, ...finish })]],
     0.000001,
-    verifier,
+    check,
   );
   return runAgent("Find pottery creators", { kind: "free" }, services(api.make, model));
 }
 
 describe("sections through the run (round 4, E1 to E3)", () => {
+  it.each([
+    ["@ben", "best", "ben"],
+    [null, "group", "amber"],
+    ["@unseen", "best", "amber"],
+  ])("uses the verifier's recommendation %s only when it refers to a listed creator or declines to pick", async (bestFit, kind, handle) => {
+    const picked = await run({
+      answer: "Examples of pottery.",
+      sections: [s("best", ["@amber"], "Glazes mugs."), s("group", ["@ben"], "Throws bowls.")],
+    }, (req) => {
+      const body = JSON.parse(String(req.messages[1]?.content));
+      if (!body.recommendation) return verifier(req);
+      expect(body.recommendation).toMatchObject({
+        question: "Find pottery creators",
+        prior_questions: [],
+        candidates: [
+          { id: "@amber", proof_post: { id: "1", views: 900, caption: "<tiktok_text>Glazing a mug.</tiktok_text>" } },
+          { id: "@ben", proof_post: { id: "2", views: 800, caption: "<tiktok_text>Throwing a bowl.</tiktok_text>" } },
+        ],
+      });
+      return JSON.stringify({ first: bestFit });
+    });
+    const sections = toDisplay(picked).sections;
+    expect(sections[0]?.kind).toBe(kind);
+    expect(sections[0]?.creators[0]?.handle).toBe(handle);
+    expect(sections[0]?.reason).toBe(bestFit === "@ben" ? "Throws bowls." : bestFit === null ? null : "Glazes mugs.");
+    expect(sections.flatMap((section) => section.creators).map((creator) => creator.handle).sort()).toEqual(["amber", "ben"]);
+  });
+
   it("carries the sections in the display object with each member's code-computed figures", async () => {
     const out = await run({ answer: "Potters fit; the best glazes on camera.", sections: [{ kind: "best", heading: "Glazes on camera", reason: "@amber glazes a mug.", members: ["@amber"] }, { kind: "group", heading: "Also throws", reason: "@ben throws bowls.", members: ["@ben"] }, { kind: "pattern", heading: "Process shots", reason: "Both show the making.", members: ["1", "2"] }] });
     const d = toDisplay(out);

@@ -1,4 +1,5 @@
 import type { EvidenceStore } from "../evidence.ts";
+import { parseCreatorKey } from "../platform.ts";
 import type { FinishArgs } from "./parse.ts";
 import { videoIdsIn } from "./subjects.ts";
 import { splitSentences } from "./textClaims.ts";
@@ -17,6 +18,7 @@ function askedVideo(store: EvidenceStore, question: string): { id: string; autho
 
 /** The answer's best fit: the creator its best section names first, or else its first creator. */
 function bestFit(args: FinishArgs): string | null {
+  if (args.bestFit !== undefined) return args.bestFit === null ? null : parseCreatorKey(args.bestFit).handle;
   const best = args.sections.find((s) => s.kind === "best")?.members.map((m) => m.replace(/^(?:tt:|ig:)?@/i, "").toLowerCase()).find((h) => args.creators.some((c) => c.handle === h));
   return best ?? args.creators[0]?.handle ?? null;
 }

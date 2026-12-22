@@ -40,6 +40,8 @@ export interface FinishArgs {
   patterns: { pattern: string; video_ids: string[] }[];
   /** The answer in reading order, written by the model (round 4, E1); the code settles members at render. */
   sections: FinishSection[];
+  /** The checked best fit by creatorKey, null when no candidate qualifies, or absent without a verdict. */
+  bestFit?: string | null;
   assumptions: string[];
   limits_note: string;
   /** Filled by validation: the creators the question's checks left out. */
