@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { runAgent } from "../src/agent.ts";
 import { toDisplay } from "../src/display/build.ts";
-import { GIRAFFE } from "../src/endpoints.ts";
+import { ENDPOINTS } from "../src/endpoints.ts";
 import { LOOK_UP, lookUp } from "../src/finish/lookUp.ts";
 import { TOOL_PARALLELISM } from "../src/limits.ts";
-import { tablePrices } from "../src/prices.ts";
 import { openSession } from "../src/session.ts";
 import type { RunOutput } from "../src/trace.ts";
 import { fakeAnyApi, postRow, ScriptedModel, searchRow, services, toolCall } from "./fakes.ts";
@@ -19,24 +18,20 @@ const lister = (id: string, answer = "Potters who glaze mugs.", region?: string)
 const FLAGGED = "Potters. One has 721 followers.";
 
 /** TikTok with a home country per handle (null: none given) and, per call to `tiktok.profile`, a follower count (null: not found). */
-function tiktok(countries: Record<string, string | null>, followers: (call: number) => number | null = () => 900, prices = tablePrices()) {
+function tiktok(countries: Record<string, string | null>, followers: (call: number) => number | null = () => 900) {
   let profileCalls = 0;
-  return fakeAnyApi(
-    {
-      "tiktok.search_keyword": () => ({ videos: [searchRow("721", "amber", 340, "Glazing a mug.")], nextCursor: null }),
-      "tiktok.profile": (body) => {
-        const n = followers((profileCalls += 1));
-        return n === null ? null : { handle: body.handle, followers: n, bio: "potter" };
-      },
-      "tiktok.profile_videos": (body) => ({ videos: [postRow("731", String(body.handle), 300, 2)] }),
-      "tiktok.profile_region": (body) => {
-        const region = countries[String(body.handle)];
-        return region ? { handle: body.handle, profileUrl: `https://www.tiktok.com/@${String(body.handle)}`, region } : null;
-      },
+  return fakeAnyApi({
+    "tiktok.search_keyword": () => ({ videos: [searchRow("721", "amber", 340, "Glazing a mug.")], nextCursor: null }),
+    "tiktok.profile": (body) => {
+      const n = followers((profileCalls += 1));
+      return n === null ? null : { handle: body.handle, followers: n, bio: "potter" };
     },
-    undefined,
-    prices,
-  );
+    "tiktok.profile_videos": (body) => ({ videos: [postRow("731", String(body.handle), 300, 2)] }),
+    "tiktok.profile_region": (body) => {
+      const region = countries[String(body.handle)];
+      return region ? { handle: body.handle, profileUrl: `https://www.tiktok.com/@${String(body.handle)}`, region } : null;
+    },
+  });
 }
 
 type Api = ReturnType<typeof tiktok>;
@@ -45,11 +40,11 @@ const lookups = (out: RunOutput) => out.trace.flatMap((t) => t.toolCalls).filter
 const run = (api: Api, script: ConstructorParameters<typeof ScriptedModel>[0], question = QUESTION) => runAgent(question, { kind: "free" }, services(api.make, new ScriptedModel(script)));
 
 describe("every creator an answer with a country limit names gets one home country lookup (2026-12-05 country brief, item 1)", () => {
-  it("looks up a creator the model already inspected, pinned to its source, and keeps both the profile and the country", async () => {
+  it("looks up a creator the model already inspected, and keeps both the profile and the country", async () => {
     const api = tiktok({ amber: "CA" });
     const out = await run(api, [() => [search, inspect], lister("f", undefined, "CA")]);
     expect(requests(api, "tiktok.profile")).toHaveLength(1);
-    expect(requests(api, "tiktok.profile_region").map((r) => r.body)).toEqual([{ handle: "amber", source: [GIRAFFE], allowFallbacks: false }]);
+    expect(requests(api, "tiktok.profile_region").map((r) => r.body)).toEqual([{ handle: "amber" }]);
     expect(lookups(out).map((c) => c.result)).toEqual([{ countries: { amber: "found" }, countries_found: 1 }]);
     expect(out.answer.creators[0]).toMatchObject({ handle: "amber", followers: 900, homeCountry: "CA" });
     const shown = toDisplay(out).steps.find((s) => s.label === "Read where the creators in the answer are based");
@@ -81,7 +76,7 @@ describe("every creator an answer with a country limit names gets one home count
     });
     const probe = openSession("q", { kind: "free" }, services(api.make, new ScriptedModel([])));
     const held = probe.ctx.budget.limitUsd - probe.ctx.budget.spendableUsd;
-    const profileUsd = tablePrices()["tiktok.profile"] ?? 0;
+    const profileUsd = ENDPOINTS["tiktok.profile"].priceUsd;
     const session = openSession("q", { kind: "wallet", budgetUsd: held + handles.length * profileUsd + profileUsd / 2 }, services(api.make, new ScriptedModel([])));
     const creators = handles.map((handle) => ({ handle, platform: "tiktok" as const }));
     const done = await lookUp(session.ctx, { profiles: creators, countries: creators }, 0);
@@ -96,18 +91,6 @@ describe("every creator an answer with a country limit names gets one home count
     expect(lookups(out).map((c) => c.result.countries)).toEqual([{ amber: "found" }]);
     expect(out.answer.creators).toEqual([]);
     expect(out.answer.excluded.count).toBe(1);
-  });
-
-  it("with the endpoint unavailable, looks up no country and runs as before", async () => {
-    const prices = { ...tablePrices(), "tiktok.profile_region": null };
-    const seen = tiktok({ amber: "CA" }, () => 900, prices);
-    const out = await run(seen, [() => [search], lister("f", undefined, "US")]);
-    expect(requests(seen, "tiktok.profile_region")).toEqual([]);
-    expect(lookups(out).map((c) => c.result)).toEqual([{ profiles: { amber: "fetched" }, read: 1 }]);
-    expect(toDisplay(out).steps.some((s) => s.label === "Read the follower counts of the creators in the answer")).toBe(true);
-    expect(out.answer.creators[0]?.homeCountry).toBeNull();
-    const inspected = tiktok({ amber: "CA" }, () => 900, prices);
-    expect(lookups(await run(inspected, [() => [search, inspect], lister("f", undefined, "US")]))).toEqual([]);
   });
 });
 

@@ -2,12 +2,10 @@ import { describe, expect, it } from "vitest";
 import { MemoryContactStore } from "../src/contactStore.ts";
 import { stripContacts } from "../src/contacts.ts";
 import { pageLink } from "../src/display/links.ts";
-import { ENDPOINTS, FLAMINGO, type Endpoint } from "../src/endpoints.ts";
 import { MemoryEvidenceStore, type CommentsRow, type EvidenceSnapshot, type VideoRow } from "../src/evidence.ts";
 import { extractSlideUrls, hashtagListRows, photoListRows, toHashtagVideoRow, toPhotoPostRow, toVideoRow } from "../src/ingest.ts";
 import { instagramHashtagRows, toInstagramHashtagRow } from "../src/ingestInstagram.ts";
 import { videoUrl } from "../src/platform.ts";
-import { readPublishedPrices } from "../src/prices.ts";
 import { canonicalCalls } from "../src/tools/canonical.ts";
 import { FINISH_TOOL, RESEARCH_TOOLS } from "../src/tools/schemas.ts";
 import { recordingStore } from "../src/tools/traced.ts";
@@ -34,25 +32,6 @@ const photoPost = {
   hashtags: ["mealprep", "recipeapp"],
   images: [{ image: SLIDE(1), width: 1080, height: 1440 }, { image: "https://example.com/x.jpeg" }, { image: SLIDE(2) }],
 };
-
-describe("published prices for the new and moved endpoints", () => {
-  it("reads tiktok.video on its current source as optional, as every new endpoint is", () => {
-    expect(ENDPOINTS["tiktok.video"]).toEqual({ source: FLAMINGO, priceUsd: 0.00028, optional: true });
-    const added: Endpoint[] = ["tiktok.hashtag_videos", "instagram.hashtag_top_posts", "tiktok.video_comments", "instagram.post_comments", "tiktok.search_photos", "tiktok.photos"];
-    for (const e of added) expect(ENDPOINTS[e].optional).toBe(true);
-  });
-
-  it("starts a run when tiktok.video's source is not published, with that endpoint unavailable", async () => {
-    const catalog = async (input: string | URL | Request): Promise<Response> => {
-      const endpoint = String(input).split("/v1/apis/")[1] as Endpoint;
-      const lanes = endpoint === "tiktok.video" ? [] : [{ source: { id: ENDPOINTS[endpoint].source }, pricing: { maxUsd: ENDPOINTS[endpoint].priceUsd } }];
-      return new Response(JSON.stringify({ lanes }));
-    };
-    const prices = await readPublishedPrices("k", catalog);
-    expect(prices["tiktok.video"]).toBeNull();
-    expect(prices["tiktok.profile"]).toBe(ENDPOINTS["tiktok.profile"].priceUsd);
-  });
-});
 
 describe("a photo slideshow stays one across listings", () => {
   const listed = (contacts: MemoryContactStore): VideoRow => {

@@ -21,16 +21,15 @@ vi.mock("@/auth/session", async () => {
   return { viewerId: async () => fake.user, signInRequired: () => Response.json({ error: "Sign in first." }, { status: 401 }) };
 });
 
-// A wallet run's data client keeps the run's wallet fetch, so a check sees the wallet path; prices are the core's table.
+// A wallet run's data client keeps the run's wallet fetch, so a check sees the wallet path.
 vi.mock("@/server/live/services", async (importOriginal) => {
   const { fake } = await import("./fakeServer");
   const { AnyApiClient } = await import("../../src/index.ts");
-  const { tablePrices } = await import("../../src/prices.ts");
   return {
     ...(await importOriginal<typeof import("@/server/live/services")>()),
     runServices: async (walletFetch: FetchFn | null = null) => {
       if (fake.services === null) throw new Error("No services set by this check");
-      return walletFetch === null ? fake.services : { ...fake.services, anyapi: (budget: Budget) => new AnyApiClient("set-per-call", budget, tablePrices(), walletFetch) };
+      return walletFetch === null ? fake.services : { ...fake.services, anyapi: (budget: Budget) => new AnyApiClient("set-per-call", budget, walletFetch) };
     },
   };
 });

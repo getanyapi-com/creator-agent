@@ -41,6 +41,13 @@ describe("fetchVideoFile", () => {
     expect(fetched).toBe(0);
   });
 
+  it("follows TikTok's own play link to its media host, and fetches no other page of tiktok.com", async () => {
+    const play = "https://www.tiktok.com/aweme/v1/play/?video_id=1";
+    const site = async (url: string | URL | Request) => (String(url) === play ? new Response(null, { status: 302, headers: { location: "https://v16m-default.tiktokcdn-us.com/a.mp4" } }) : file(10));
+    expect(await fetchVideoFile(play, site)).toMatchObject({ ok: true });
+    for (const url of ["https://www.tiktok.com/@a/video/1", "https://www.tiktok.com.evil.io/aweme/v1/play/?a", "http://www.tiktok.com/aweme/v1/play/?a"]) expect((await fetchVideoFile(url, site)).ok).toBe(false);
+  });
+
   it("follows a redirect to another media host but refuses one to any other host", async () => {
     const hop = (to: string) => new Response(null, { status: 302, headers: { location: to } });
     const ok = await fetchVideoFile("https://v16.tokcdn.com/a", async (url) => (new URL(String(url)).hostname === "v16.tokcdn.com" ? hop("https://v16m.tiktokcdn-us.com/b") : file(10)));

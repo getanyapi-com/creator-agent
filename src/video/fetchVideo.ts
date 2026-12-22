@@ -8,6 +8,9 @@ export const DOWNLOAD_TIMEOUT_MS = 120_000;
 /** The Fetch standard's redirect limit, kept while each hop is checked by hand. */
 const MAX_REDIRECTS = 20;
 
+/** TikTok's own link to a video's file, which some sources give: it redirects to a media host. */
+const TIKTOK_PLAY_LINK = "https://www.tiktok.com/aweme/v1/play/?";
+
 /** A failure carries the body bytes it read before stopping, so a caller with an aggregate limit can count them. */
 export type Fetched = { ok: true; bytes: Uint8Array } | { ok: false; error: string; tooLarge?: true; bytesRead?: number };
 
@@ -44,15 +47,15 @@ async function readCapped(res: Response, maxBytes: number): Promise<Fetched> {
 }
 
 /**
- * Fetches a video file only from a TikTok media host over https, following redirects only to such
- * hosts, up to `maxBytes`: what the downscale step needs (round 4, D4); the bench's video comparison measures larger files too.
+ * Fetches a video file only from a TikTok media host, or TikTok's play link, over https, following redirects only to
+ * such hosts, up to `maxBytes`: what the downscale step needs (round 4, D4); the bench's video comparison measures larger files too.
  */
 export async function fetchVideoFile(url: string, fetchFn: FetchFn = fetch, maxBytes = MAX_ORIGINAL_BYTES): Promise<Fetched> {
   const signal = AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS);
   let next = url;
   try {
     for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
-      if (!isMediaUrl(next)) return { ok: false, error: "the file is not on a TikTok media host" };
+      if (!isMediaUrl(next) && !next.startsWith(TIKTOK_PLAY_LINK)) return { ok: false, error: "the file is not on a TikTok media host" };
       const res = await fetchFn(next, { redirect: "manual", signal });
       if (res.status >= 300 && res.status < 400) {
         const location = res.headers.get("location");

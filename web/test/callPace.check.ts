@@ -5,7 +5,6 @@ import { CallPace, pacedFetch } from "@/server/live/callPace";
 import { walletFetch } from "@/server/wallet/walletFetch";
 import { AnyApiClient, CALL_TIMEOUT_MS } from "../../src/anyapi.ts";
 import { Budget } from "../../src/budget.ts";
-import { tablePrices } from "../../src/prices.ts";
 import { fake } from "./fakeServer";
 import { connectWallet, walletInstance } from "./walletEnv";
 
@@ -102,7 +101,7 @@ test("a call's deadline does not run while it waits its turn", async () => {
     sent.push(Date.now());
     return Response.json({ costUsd: 0, output: { data: null } });
   };
-  const client = new AnyApiClient("k", new Budget(1), tablePrices(), pacedFetch);
+  const client = new AnyApiClient("k", new Budget(1), pacedFetch);
   // Takes the turn now; the next turn is a minute away.
   await client.run("tiktok.profile", { handle: "a" });
   expect(deadlines).toHaveBeenCalledTimes(1);

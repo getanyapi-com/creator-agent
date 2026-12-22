@@ -3,7 +3,6 @@ import { AnyApiClient, type ClientOptions } from "../src/anyapi.ts";
 import type { Budget } from "../src/budget.ts";
 import { SurplusChat } from "../src/llm.ts";
 import { AGENT_MODELS, CONTACT_SCAN_MODEL, VERIFIER_MODEL, VIDEO_MODELS } from "../src/models.ts";
-import { readPublishedPrices } from "../src/prices.ts";
 import type { Services } from "../src/session.ts";
 
 /** The bench judge, with reasoning (round 4, C3). */
@@ -23,14 +22,13 @@ export function liveChat(): SurplusChat {
   return new SurplusChat(readKey("SURPLUS_KEY_FILE"));
 }
 
-/** Live clients from the key files, reserving each data call at the price the catalog publishes now. */
+/** Live clients from the key files. */
 export async function liveServices(): Promise<Services> {
   const anyapiKey = readKey("ANYAPI_KEY_FILE");
-  const prices = await readPublishedPrices(anyapiKey);
   const llm = liveChat();
   const models = [...AGENT_MODELS, VIDEO_MODELS.primary, VIDEO_MODELS.fallback, VERIFIER_MODEL, CONTACT_SCAN_MODEL];
   return {
-    anyapi: (budget: Budget, options?: ClientOptions) => new AnyApiClient(anyapiKey, budget, prices, undefined, options),
+    anyapi: (budget: Budget, options?: ClientOptions) => new AnyApiClient(anyapiKey, budget, undefined, options),
     llm,
     agentModels: AGENT_MODELS,
     videoModels: VIDEO_MODELS,

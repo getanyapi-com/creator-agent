@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { AnyApiClient, trustedCost, type FetchFn } from "../src/anyapi.ts";
 import { Budget, meteredSpender } from "../src/budget.ts";
-import { ENDPOINTS, type Endpoint } from "../src/endpoints.ts";
+import { ENDPOINTS } from "../src/endpoints.ts";
 import { callModel } from "../src/modelCall.ts";
-import { readPublishedPrices, tablePrices } from "../src/prices.ts";
 import { fakeAnyApi } from "./fakes.ts";
 
 describe("Budget", () => {
@@ -96,20 +95,24 @@ describe("AnyApiClient", () => {
     expect(budget.spentUsd).toBeLessThanOrEqual(budget.limitUsd);
   });
 
-  it("pins the source with fallbacks off", async () => {
-    const api = fakeAnyApi({});
-    const client = api.make(new Budget(1));
+  // Naming a source stopped every question from 2026-12-08 to 22: AnyAPI had renamed it.
+  it("names no source, and tells AnyAPI to charge no more than the call reserved", async () => {
+    const sent: { url: URL; body: unknown }[] = [];
+    const budget = new Budget(1);
+    const client = new AnyApiClient("k", budget, async (input, init) => {
+      sent.push({ url: new URL(String(input)), body: JSON.parse(String(init?.body)) });
+      return new Response("lost", { status: 502 });
+    });
     await client.run("tiktok.profile", { handle: "a" });
-    await client.run("tiktok.video_transcript", { url: "u" });
-    expect(api.requests[0]?.body).toMatchObject({ source: ["anonymous-bison-cb2f8f3c"], allowFallbacks: false });
-    expect(api.requests[1]?.body).toMatchObject({ source: ["anonymous-flamingo"], allowFallbacks: false });
+    expect(sent.map((s) => [s.url.pathname, s.body])).toEqual([["/v1/run/tiktok.profile", { handle: "a" }]]);
+    expect(Number(sent[0]?.url.searchParams.get("max_cost_usd"))).toBe(budget.dataUsd);
   });
 
   const failing = (answer: () => Response | Promise<Response>): FetchFn => async () => answer();
   const PRICE = ENDPOINTS["tiktok.profile"].priceUsd;
   const runOnce = async (fetchFn: FetchFn) => {
     const budget = new Budget(1);
-    await new AnyApiClient("k", budget, tablePrices(), fetchFn).run("tiktok.profile", { handle: "a" });
+    await new AnyApiClient("k", budget, fetchFn).run("tiktok.profile", { handle: "a" });
     return budget;
   };
 
@@ -133,47 +136,5 @@ describe("AnyApiClient", () => {
     const body = { error: "upstream failed", code: "upstream_error", payment: { rail: "wallet", settlementState: "charged_undelivered", costUsd: 0.0002 } };
     const budget = await runOnce(failing(() => new Response(JSON.stringify(body), { status: 502 })));
     expect(budget.dataUsd).toBeCloseTo(0.0002, 10);
-  });
-
-  it("reserves each call at the published price it was given, not the table's", async () => {
-    const prices = { ...tablePrices(), "tiktok.profile": 0.00044 };
-    const budget = new Budget(0.0008);
-    const client = new AnyApiClient("k", budget, prices, async () => new Response("x", { status: 502 }));
-    await client.run("tiktok.profile", { handle: "a" });
-    expect(budget.dataUsd).toBeCloseTo(0.00044, 10);
-    expect((await client.run("tiktok.profile", { handle: "b" })).ok).toBe(false);
-    expect(budget.refusedCalls).toBe(1);
-  });
-});
-
-describe("readPublishedPrices", () => {
-  type Lane = { source: { id: string }; pricing: { maxUsd: number } };
-  const catalog =
-    (lanesFor: (endpoint: Endpoint) => Lane[], status = 200) =>
-    async (input: string | URL | Request) => {
-      const endpoint = String(input).split("/v1/apis/")[1] as Endpoint;
-      return new Response(JSON.stringify({ lanes: lanesFor(endpoint) }), { status });
-    };
-  const shifted = (shift: number) => (endpoint: Endpoint) => [{ source: { id: ENDPOINTS[endpoint].source }, pricing: { maxUsd: ENDPOINTS[endpoint].priceUsd + shift } }];
-
-  it("returns the published price for each pinned source, lower or higher than the table", async () => {
-    const lower = await readPublishedPrices("k", catalog(shifted(-0.0001)));
-    expect(lower["tiktok.profile"]).toBeCloseTo(ENDPOINTS["tiktok.profile"].priceUsd - 0.0001, 10);
-    const higher = await readPublishedPrices("k", catalog(shifted(0.0002)));
-    expect(higher["tiktok.video_transcript"]).toBeCloseTo(ENDPOINTS["tiktok.video_transcript"].priceUsd + 0.0002, 10);
-  });
-
-  it("reads the pinned source's price, not another lane's", async () => {
-    const lanes = (endpoint: Endpoint) => [{ source: { id: "anonymous-other" }, pricing: { maxUsd: 0.00001 } }, ...shifted(0)(endpoint)];
-    expect((await readPublishedPrices("k", catalog(lanes)))["tiktok.video"]).toBeCloseTo(ENDPOINTS["tiktok.video"].priceUsd, 10);
-  });
-
-  it("throws when a pinned source is not published", async () => {
-    const unpublished = (endpoint: Endpoint) => (endpoint === "tiktok.profile_videos" ? [] : shifted(0)(endpoint));
-    await expect(readPublishedPrices("k", catalog(unpublished))).rejects.toThrow(/tiktok\.profile_videos: source .* is not published/);
-  });
-
-  it("throws when the catalog does not answer", async () => {
-    await expect(readPublishedPrices("k", catalog(shifted(0), 503))).rejects.toThrow(/catalog answered HTTP 503/);
   });
 });
