@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { stripContacts } from "../src/contacts.ts";
 import { instagramHandle } from "../src/display/instagram.ts";
 import { mediaLink, pageLink } from "../src/display/links.ts";
-import { ENDPOINTS, type Endpoint } from "../src/endpoints.ts";
 import { isMediaUrl } from "../src/mediaUrl.ts";
 import {
   countryNameToIso2,
@@ -15,7 +14,6 @@ import {
   videoPlatform,
   videoUrl,
 } from "../src/platform.ts";
-import { readPublishedPrices } from "../src/prices.ts";
 import { canonicalCalls } from "../src/tools/canonical.ts";
 import { FINISH_TOOL, RESEARCH_TOOLS } from "../src/tools/schemas.ts";
 import { cleanText } from "../src/untrusted.ts";
@@ -139,27 +137,5 @@ describe("Instagram links in the display object", () => {
     for (const url of ["https://www.instagram.com/ann..x/", "https://www.instagram.com/reel/a/", "https://www.instagram.com/ann", "https://instagram.com/ann/", "https://www.instagram.com/ann/?igsh=1", "https://www.instagram.com/reel/DXHRGxvzdVo/x/"]) {
       expect(pageLink(url)).toBeNull();
     }
-  });
-});
-
-describe("reading published prices when the catalog cannot be read", () => {
-  const catalog = (broken: Endpoint, how: "throw" | "json") => async (input: string | URL | Request) => {
-    const endpoint = String(input).split("/v1/apis/")[1] as Endpoint;
-    if (endpoint === broken && how === "throw") throw new Error("socket hang up");
-    if (endpoint === broken) return new Response("<html>not json</html>");
-    return new Response(JSON.stringify({ lanes: [{ source: { id: ENDPOINTS[endpoint].source }, pricing: { maxUsd: ENDPOINTS[endpoint].priceUsd } }] }));
-  };
-
-  it("prices an optional endpoint null when its request throws or its answer is not JSON", async () => {
-    for (const how of ["throw", "json"] as const) {
-      const prices = await readPublishedPrices("k", catalog("instagram.reels_search", how));
-      expect(prices["instagram.reels_search"]).toBeNull();
-      expect(prices["instagram.profile"]).toBe(ENDPOINTS["instagram.profile"].priceUsd);
-    }
-  });
-
-  it("still throws, naming it, for an endpoint every run needs", async () => {
-    await expect(readPublishedPrices("k", catalog("tiktok.profile", "throw"))).rejects.toThrow(/tiktok\.profile: catalog could not be read/);
-    await expect(readPublishedPrices("k", catalog("tiktok.profile", "json"))).rejects.toThrow(/tiktok\.profile/);
   });
 });

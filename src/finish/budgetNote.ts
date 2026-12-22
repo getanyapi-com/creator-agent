@@ -10,8 +10,7 @@ export interface SearchStats {
   creatorsChecked: number;
 }
 
-/** Over the endpoints a run cannot start without, so an optional one that is unavailable never counts. */
-const CHEAPEST_CALL_USD = Math.min(...Object.values(ENDPOINTS).filter((e) => !e.optional).map((e) => e.priceUsd));
+const CHEAPEST_CALL_USD = Math.min(...Object.values(ENDPOINTS).map((e) => e.priceUsd));
 
 /** The cheapest call on one network, for whether its allowance has room for any. */
 export function cheapestCallUsd(platform: Platform): number {

@@ -1,6 +1,6 @@
 import type { FetchFn } from "../../../../src/anyapi.ts";
 import type { Budget } from "../../../../src/budget.ts";
-import { AGENT_MODELS, AnyApiClient, CONTACT_SCAN_MODEL, readPublishedPrices, SurplusChat, VERIFIER_MODEL, VIDEO_MODELS, type Services } from "../../../../src/index.ts";
+import { AGENT_MODELS, AnyApiClient, CONTACT_SCAN_MODEL, SurplusChat, VERIFIER_MODEL, VIDEO_MODELS, type Services } from "../../../../src/index.ts";
 import { config } from "@/server/config";
 import { pacedFetch } from "./callPace";
 import { videoSlot } from "./videoSlots";
@@ -10,19 +10,18 @@ import type { SpendSnapshot } from "./houseSpend";
 const WALLET_KEY = "set-per-call";
 
 /**
- * Live clients for one run, reserving each data call at the price the catalog publishes now, as the bench's
- * `liveServices` does from its key files. The models always run on the house Surplus key. Data runs on the
- * house AnyAPI key, or, given a wallet's fetch, on the asker's wallet; either way each TikTok call waits its turn
- * under the process's one DATA_CALLS_PER_MINUTE pace and an Instagram call goes at once (`pacedFetch`).
+ * Live clients for one run, as the bench's `liveServices` makes from its key files. The models always run on the
+ * house Surplus key. Data runs on the house AnyAPI key, or, given a wallet's fetch, on the asker's wallet; either way
+ * each TikTok call waits its turn under the process's one DATA_CALLS_PER_MINUTE pace and an Instagram call goes at
+ * once (`pacedFetch`).
  */
 export async function runServices(walletFetch: FetchFn | null = null): Promise<Services> {
   const { ANYAPI_HOUSE_API_KEY, SURPLUS_API_KEY } = config();
-  const prices = await readPublishedPrices(ANYAPI_HOUSE_API_KEY);
   const llm = new SurplusChat(SURPLUS_API_KEY);
   const models = [...AGENT_MODELS, VIDEO_MODELS.primary, VIDEO_MODELS.fallback, VERIFIER_MODEL, CONTACT_SCAN_MODEL];
   return {
     anyapi: (budget, options) =>
-      walletFetch === null ? new AnyApiClient(ANYAPI_HOUSE_API_KEY, budget, prices, pacedFetch, options) : new AnyApiClient(WALLET_KEY, budget, prices, walletFetch, options),
+      walletFetch === null ? new AnyApiClient(ANYAPI_HOUSE_API_KEY, budget, pacedFetch, options) : new AnyApiClient(WALLET_KEY, budget, walletFetch, options),
     llm,
     agentModels: AGENT_MODELS,
     videoModels: VIDEO_MODELS,

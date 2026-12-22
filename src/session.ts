@@ -112,7 +112,7 @@ function limitedClient(client: AnyApiClient, allowed: () => ReadonlySet<Platform
   const run = limiter(TOOL_PARALLELISM);
   return {
     calls: client.calls,
-    available: (endpoint) => allowed().has(endpointPlatform(endpoint)) && client.available(endpoint),
+    available: (endpoint) => allowed().has(endpointPlatform(endpoint)),
     allowanceLeft: (platform) => client.allowanceLeft(platform),
     run: (endpoint, input, spender, options) => {
       const platform = endpointPlatform(endpoint);

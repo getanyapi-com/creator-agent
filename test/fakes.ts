@@ -2,7 +2,6 @@ import { AnyApiClient, type ClientOptions, type FetchFn } from "../src/anyapi.ts
 import type { Budget } from "../src/budget.ts";
 import type { CreatorRow } from "../src/evidence.ts";
 import type { ChatModel, ChatRequest, Completion, ToolCall } from "../src/llm.ts";
-import { tablePrices, type PriceTable } from "../src/prices.ts";
 import type { Services } from "../src/session.ts";
 
 export const NOW_SEC = 1_795_000_000;
@@ -17,20 +16,19 @@ export interface FakeRequest {
 
 type Reply = (body: Record<string, unknown>) => unknown;
 
-/** An AnyAPI that answers from canned `output.data` per endpoint and records every request body; `prices` is what the run read at start. */
-export function fakeAnyApi(data: Record<string, Reply>, costUsd?: number, prices: PriceTable = tablePrices()) {
+/** An AnyAPI that answers from canned `output.data` per endpoint and records every request body. */
+export function fakeAnyApi(data: Record<string, Reply>, costUsd?: number) {
   const requests: FakeRequest[] = [];
   const fetchFn: FetchFn = async (input, init) => {
-    const url = String(input);
-    const endpoint = url.split("/v1/run/")[1] ?? "";
+    const endpoint = new URL(String(input)).pathname.split("/v1/run/")[1] ?? "";
     const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
     requests.push({ endpoint, body });
     const make = data[endpoint];
     const price = { "tiktok.video_transcript": 0.0011, "tiktok.profile": 0.0004, "tiktok.profile_region": 0.0012 }[endpoint] ?? 0.0006;
-    const envelope = { costUsd: costUsd ?? price, source: { id: (body.source as string[])[0] }, output: { data: make ? make(body) : null } };
+    const envelope = { costUsd: costUsd ?? price, source: { id: "fake" }, output: { data: make ? make(body) : null } };
     return new Response(JSON.stringify(envelope), { status: 200 });
   };
-  return { requests, make: (budget: Budget, options?: ClientOptions) => new AnyApiClient("test-key", budget, prices, fetchFn, options) };
+  return { requests, make: (budget: Budget, options?: ClientOptions) => new AnyApiClient("test-key", budget, fetchFn, options) };
 }
 
 export function toolCall(id: string, name: string, args: Record<string, unknown>): ToolCall {

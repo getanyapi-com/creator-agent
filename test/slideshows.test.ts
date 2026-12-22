@@ -9,7 +9,6 @@ import type { ChatModel, ChatRequest, Completion } from "../src/llm.ts";
 import { MODEL_MAX_TOKENS } from "../src/limits.ts";
 import { slideBoundUsd, SLIDE_TOKENS_PER_IMAGE } from "../src/modelCost.ts";
 import type { Platform } from "../src/platform.ts";
-import { tablePrices } from "../src/prices.ts";
 import { openSession } from "../src/session.ts";
 import { runResearchTool } from "../src/tools/dispatch.ts";
 import { fetchSlides, normalizeSlide, selectSlides, SLIDE_WATCH_PROMPT, SLIDES_MAX_BYTES, watchSlides } from "../src/video/watchSlides.ts";
@@ -18,10 +17,6 @@ import { DAY, fakeAnyApi, NOW_SEC, ScriptedModel, searchRow, services, toolCall,
 const exec = promisify(execFile);
 type Api = ReturnType<typeof fakeAnyApi>;
 const endpoints = (api: Api) => api.requests.map((r) => r.endpoint);
-/** What a request asked for, without the source pin the client adds. */
-const asked = (r: Api["requests"][number] | undefined): Record<string, unknown> | undefined => {
-  return r && Object.fromEntries(Object.entries(r.body).filter(([k]) => k !== "source" && k !== "allowFallbacks"));
-};
 
 function session(api: Api, platforms: Platform[], llm: ChatModel = new ScriptedModel([])) {
   const s = openSession("q", { kind: "free" }, services(api.make, llm));
@@ -113,7 +108,7 @@ describe("TikTok photo slideshows", () => {
     const fetched = serveSlides((url) => (url === SLIDE(11) ? "image" : status));
     expect(await run(s, "inspect_video", { video: PHOTO_ID })).toMatchObject({ evidence_id: `w:${PHOTO_ID}` });
     expect(fetched).toEqual([SLIDE(1), SLIDE(2), SLIDE(11)]);
-    expect(api.requests.filter((r) => r.endpoint === "tiktok.photos").map(asked)).toEqual([{ url: PHOTO_URL }]);
+    expect(api.requests.filter((r) => r.endpoint === "tiktok.photos").map((r) => r.body)).toEqual([{ url: PHOTO_URL }]);
   });
 
   it("asks tiktok.photos when a listed slideshow came with no slide links", async () => {
@@ -125,8 +120,8 @@ describe("TikTok photo slideshows", () => {
     expect(endpoints(api)).toEqual(["tiktok.search_photos", "tiktok.photos"]);
   });
 
-  it("reads a pasted photo link with tiktok.photos alone, when tiktok.video is not published", async () => {
-    const api = fakeAnyApi({ "tiktok.photos": () => ({ ...photoPost([4]), author: undefined, authorHandle: "MealPrepMia" }) }, undefined, { ...tablePrices(), "tiktok.video": null });
+  it("reads a pasted photo link with tiktok.photos alone", async () => {
+    const api = fakeAnyApi({ "tiktok.photos": () => ({ ...photoPost([4]), author: undefined, authorHandle: "MealPrepMia" }) });
     const s = session(api, ["tiktok"], new SlideModel());
     serveSlides(() => "image");
     expect(await run(s, "inspect_video", { video: PHOTO_URL })).toMatchObject({ evidence_id: `w:${PHOTO_ID}`, format: "photo_slideshow" });

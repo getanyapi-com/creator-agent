@@ -6,7 +6,7 @@ import { resolveEvidence } from "../src/finish/evidenceRef.ts";
 import { evidenceText } from "../src/finish/evidenceText.ts";
 import type { ChatModel } from "../src/llm.ts";
 import type { Platform } from "../src/platform.ts";
-import { tablePrices } from "../src/prices.ts";
+import { FREE_IG_BUDGET_USD } from "../src/limits.ts";
 import { openSession } from "../src/session.ts";
 import { runResearchTool } from "../src/tools/dispatch.ts";
 import { COMMENT_CHARS, MAX_COMMENTS, MAX_COMMENTS_TEXT_CHARS } from "../src/tools/readComments.ts";
@@ -15,10 +15,6 @@ import { IG_COVER, IG_VIDEO } from "./instagramMedia.ts";
 
 type Api = ReturnType<typeof fakeAnyApi>;
 const endpoints = (api: Api) => api.requests.map((r) => r.endpoint);
-/** What a request asked for, without the source pin the client adds. */
-const asked = (r: Api["requests"][number] | undefined): Record<string, unknown> | undefined => {
-  return r && Object.fromEntries(Object.entries(r.body).filter(([k]) => k !== "source" && k !== "allowFallbacks"));
-};
 const REEL = "DXHRGxvzdVo";
 const reel = (shortcode: string, username: string, over: Record<string, unknown> = {}) => ({ shortcode, username, caption: "chore app reel", views: 5000, likes: 10, createdUtc: NOW_SEC - 2 * DAY, durationSeconds: 10, videoUrl: IG_VIDEO, ...over });
 
@@ -47,7 +43,7 @@ describe("search_videos' default look-back", () => {
   it("still asks TikTok for the last 30 days when days is left out", async () => {
     const a = api();
     expect(await run(session(a, ["tiktok"]), "search_videos", { query: "chore app" })).toMatchObject({ days: 30 });
-    expect(asked(a.requests[0])).toMatchObject({ datePosted: 30 });
+    expect(a.requests[0]?.body).toMatchObject({ datePosted: 30 });
   });
 });
 
@@ -62,7 +58,7 @@ describe("search_hashtag", () => {
     expect(await run(s, "search_hashtag", { hashtag: " #RecipeApp " })).toMatchObject({ platform: "tiktok", hashtag: "#recipeapp", new_videos: 1, more_pages: true, videos: [{ creator: "@cookwithcal", found_by: ["#recipeapp"] }] });
     expect(await run(s, "search_hashtag", { hashtag: "recipeapp" })).toMatchObject({ new_videos: 1, more_pages: false });
     expect(await run(s, "search_hashtag", { hashtag: "recipeapp" })).toMatchObject({ error: "no more pages for this hashtag" });
-    expect(api.requests.map(asked)).toEqual([{ hashtag: "recipeapp" }, { hashtag: "recipeapp", cursor: "c2" }]);
+    expect(api.requests.map((r) => r.body)).toEqual([{ hashtag: "recipeapp" }, { hashtag: "recipeapp", cursor: "c2" }]);
     expect(await run(s, "search_hashtag", { hashtag: "two words" })).toMatchObject({ error: expect.stringMatching(/^hashtag must be/) });
   });
 
@@ -111,7 +107,7 @@ describe("read_comments", () => {
         { likes: 3, text: "<tiktok_text>love it</tiktok_text>" },
       ],
     });
-    expect(asked(api.requests.find((r) => r.endpoint === "tiktok.video_comments"))).toEqual({ url: "https://www.tiktok.com/@amber/video/721" });
+    expect(api.requests.find((r) => r.endpoint === "tiktok.video_comments")?.body).toEqual({ url: "https://www.tiktok.com/@amber/video/721" });
     expect(s.ctx.contacts.count()).toBe(0);
     expect(JSON.stringify(s.ctx.store.snapshot())).not.toContain("example.com");
     await run(s, "read_comments", { video: "721" });
@@ -141,11 +137,13 @@ describe("read_comments", () => {
   });
 
   it("stops at a free run's Instagram allowance, as every Instagram call does", async () => {
-    const api = fakeAnyApi({ "instagram.reels_search": () => ({ reels: [reel(REEL, "naoki")] }) }, undefined, { ...tablePrices(), "instagram.post_comments": 0.03 });
+    const api = fakeAnyApi({ "instagram.reels_search": () => ({ reels: [reel(REEL, "naoki")] }) }, FREE_IG_BUDGET_USD);
     const s = session(api, ["tiktok", "instagram"]);
     await run(s, "search_videos", { platform: "instagram", query: "chores" });
+    while ((await s.ctx.anyapi.run("instagram.post_comments", { url: "u" })).ok) continue;
+    const sent = api.requests.length;
     expect(await run(s, "read_comments", { video: `reel:${REEL}` })).toEqual({ error: expect.stringMatching(/Continue researching on TikTok/), platform_refused: "instagram" });
-    expect(endpoints(api)).toEqual(["instagram.reels_search"]);
+    expect(api.requests).toHaveLength(sent);
   });
 
   it("is evidence as c:<id> and c:reel:<shortcode>, in the text a product name is looked for in", () => {

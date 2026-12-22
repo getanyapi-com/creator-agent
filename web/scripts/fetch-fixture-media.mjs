@@ -13,7 +13,6 @@ const FIXTURES = path.join(WEB_DIR, "fixtures");
 const MEDIA = path.join(WEB_DIR, "public", "fixture-media");
 const MANIFEST = path.join(WEB_DIR, "src", "data", "fixtureMedia.json");
 const API = "https://api.getanyapi.com/v1/run/";
-const LANE = { source: ["anonymous-bison-cb2f8f3c"], allowFallbacks: false };
 const IMAGE_HOSTS = ["tiktokcdn.com", "tiktokcdn-us.com", "tiktokcdn-eu.com", "tiktokv.com"];
 const LONG_SIDE = 480;
 
@@ -50,7 +49,7 @@ async function run(key, endpoint, input) {
   const response = await fetch(API + endpoint, {
     method: "POST",
     headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
-    body: JSON.stringify({ ...input, ...LANE }),
+    body: JSON.stringify(input),
   });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(`${endpoint} HTTP ${response.status} ${body.error?.code ?? body.code ?? ""}`.trim());

@@ -7,7 +7,6 @@ import { MemoryEvidenceStore, type EvidenceSnapshot } from "../src/evidence.ts";
 import { toCreatorRow, toVideoRow } from "../src/ingest.ts";
 import { instagramListRows, toInstagramCreatorRow, toInstagramReelRow } from "../src/ingestInstagram.ts";
 import { FREE_IG_BUDGET_USD } from "../src/limits.ts";
-import { tablePrices } from "../src/prices.ts";
 import { IG_AVATAR, IG_COVER, IG_REEL, IG_VIDEO } from "./instagramMedia.ts";
 
 const REEL_ID = `reel:${IG_REEL.shortcode}`;
@@ -104,17 +103,16 @@ describe("the same handle on TikTok and Instagram", () => {
 
 describe("a free run's Instagram allowance", () => {
   const PRICE = ENDPOINTS["instagram.profile"].priceUsd;
-  const answering = (sent: string[]): FetchFn => async (input, init) => {
-    sent.push(String(input).split("/v1/run/")[1] ?? "");
-    const body = JSON.parse(String(init?.body)) as { source: string[] };
-    return new Response(JSON.stringify({ costUsd: PRICE / 2, source: { id: body.source[0] }, output: { data: {} } }));
+  const answering = (sent: string[]): FetchFn => async (input) => {
+    sent.push(String(input));
+    return new Response(JSON.stringify({ costUsd: PRICE / 2, source: { id: "fake" }, output: { data: {} } }));
   };
 
   it("refuses an Instagram call past the allowance without counting it against the question", async () => {
     const budget = new Budget(1);
     const ig = new Allowance(PRICE * 1.5);
     const sent: string[] = [];
-    const client = new AnyApiClient("k", budget, tablePrices(), answering(sent), { allowances: { instagram: ig } });
+    const client = new AnyApiClient("k", budget, answering(sent), { allowances: { instagram: ig } });
     expect(await client.run("instagram.profile", { handle: "a" })).toMatchObject({ ok: true });
     expect(ig.spentUsd).toBeCloseTo(PRICE / 2, 12);
     expect(budget.dataUsd).toBeCloseTo(PRICE / 2, 12);
@@ -131,7 +129,7 @@ describe("a free run's Instagram allowance", () => {
     const budget = new Budget(PRICE / 2);
     const ig = new Allowance(FREE_IG_BUDGET_USD);
     const sent: string[] = [];
-    const res = await new AnyApiClient("k", budget, tablePrices(), answering(sent), { allowances: { instagram: ig } }).run("instagram.profile", { handle: "a" });
+    const res = await new AnyApiClient("k", budget, answering(sent), { allowances: { instagram: ig } }).run("instagram.profile", { handle: "a" });
     expect(res).toMatchObject({ ok: false, refused: true });
     expect(res.ok ? null : res.platformRefused).toBeUndefined();
     expect([ig.spentUsd, ig.refusedCalls, budget.refusedCalls, sent.length]).toEqual([0, 0, 1, 0]);
@@ -141,7 +139,7 @@ describe("a free run's Instagram allowance", () => {
     const budget = new Budget(1);
     const ig = new Allowance(PRICE * 3);
     const sent: string[] = [];
-    const client = new AnyApiClient("k", budget, tablePrices(), answering(sent), { allowances: { instagram: ig } });
+    const client = new AnyApiClient("k", budget, answering(sent), { allowances: { instagram: ig } });
     const results = await Promise.all([1, 2, 3, 4, 5].map((n) => client.run("instagram.profile", { handle: `h${n}` })));
     expect(results.filter((r) => r.ok)).toHaveLength(3);
     expect(sent).toHaveLength(3);
@@ -154,7 +152,7 @@ describe("a free run's Instagram allowance", () => {
     const budget = new Budget(1);
     const ig = new Allowance(FREE_IG_BUDGET_USD);
     const sent: string[] = [];
-    const client = new AnyApiClient("k", budget, tablePrices(), answering(sent), { allowances: { instagram: ig }, allowedPlatforms: new Set(["tiktok"]) });
+    const client = new AnyApiClient("k", budget, answering(sent), { allowances: { instagram: ig }, allowedPlatforms: new Set(["tiktok"]) });
     const res = await client.run("instagram.reels_search", { query: "matcha" });
     expect(res).toMatchObject({ ok: false, refused: false, error: "instagram is not enabled for this question" });
     expect([sent.length, ig.spentUsd, budget.spentUsd, budget.refusedCalls]).toEqual([0, 0, 0, 0]);

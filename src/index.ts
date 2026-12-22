@@ -2,7 +2,6 @@ export { runAgent } from "./agent.ts";
 export { runBaseline } from "./baseline.ts";
 export { AnyApiClient } from "./anyapi.ts";
 export { SurplusChat } from "./llm.ts";
-export { readPublishedPrices } from "./prices.ts";
 export { AGENT_MODELS, CONTACT_SCAN_MODEL, VERIFIER_MODEL, VIDEO_MODELS } from "./models.ts";
 export { FREE_BUDGET_USD, type ProgressListener, type Services } from "./session.ts";
 export { FREE_IG_BUDGET_USD } from "./limits.ts";

@@ -22,10 +22,10 @@ function session() {
 const run = (s: ReturnType<typeof session>["s"], name: string, args: Record<string, unknown>) => runResearchTool(s.ctx, name, JSON.stringify(args));
 
 describe("search_accounts (2026-12-05 brief, item 4)", () => {
-  it("returns each account's size and a cleaned bio as hints, pinned like every call, and pages on", async () => {
+  it("returns each account's size and a cleaned bio as hints, and pages on", async () => {
     const { api, s } = session();
     const first = await run(s, "search_accounts", { query: "pottery" });
-    expect(api.requests[0]).toMatchObject({ endpoint: "tiktok.search_users", body: { query: "pottery", source: ["anonymous-bison-cb2f8f3c"], allowFallbacks: false } });
+    expect(api.requests[0]).toEqual({ endpoint: "tiktok.search_users", body: { query: "pottery" } });
     expect(first.accounts).toEqual([{ creator: "@clay.maker", followers: 12_000, videos: 140, verified: false, bio: "<tiktok_text>Mugs daily. Write to [removed]</tiktok_text>", country_hint: "GB" }]);
     expect(JSON.stringify(first)).not.toMatch(/example\.com|instagram|Clay"/);
     expect(s.ctx.contacts.count()).toBe(0);

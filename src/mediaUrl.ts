@@ -1,6 +1,6 @@
 /**
  * Hosts TikTok media may come from. Measured on 2026-11-20 from seven `tiktok.video_download`
- * responses on the pinned source: `sdVideoUrl` on v16m.tiktokcdn-us.com, `videoUrl` on v16.tokcdn.com,
+ * responses: `sdVideoUrl` on v16m.tiktokcdn-us.com, `videoUrl` on v16.tokcdn.com,
  * `watermarkedUrl` on tiktokv.us; the round 2 contract adds tiktokcdn.com and tiktokv.com. Cover and
  * profile images: p16-common-sign.tiktokcdn.com, tiktokcdn-us.com and tiktokcdn-eu.com in the AnyAPI
  * catalog's recorded `tiktok.profile`, `tiktok.search_keyword` and `tiktok.profile_videos` responses.

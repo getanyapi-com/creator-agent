@@ -7,7 +7,6 @@ import { Budget } from "../src/budget.ts";
 import { mapLimit } from "../src/concurrency.ts";
 import { MODEL_MAX_TOKENS, MODEL_TIMEOUT_MS } from "../src/limits.ts";
 import type { ChatModel, ContentPart } from "../src/llm.ts";
-import { readPublishedPrices } from "../src/prices.ts";
 import { downscaleVideo } from "../src/video/downscale.ts";
 import { fetchVideoFile } from "../src/video/fetchVideo.ts";
 import { probeSeconds } from "../src/video/probe.ts";
@@ -91,7 +90,7 @@ async function contactSheets(file: string, seconds: number, dir: string, id: str
 export async function videoCompare(only: string[]): Promise<string> {
   const key = readKey("ANYAPI_KEY_FILE");
   const budget = new Budget(DATA_LIMIT_USD);
-  const anyapi = new AnyApiClient(key, budget, await readPublishedPrices(key));
+  const anyapi = new AnyApiClient(key, budget);
   const llm = liveChat();
   const dir = new URL(`video-compare/${new Date().toISOString().replace(/[:.]/g, "-")}/`, OUT_DIR);
   mkdirSync(dir, { recursive: true });
