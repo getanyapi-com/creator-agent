@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { POST as reveal } from "@/app/api/reveal/route";
 import { POST as ask } from "@/app/api/runs/route";
+import { POST as disconnect } from "@/app/connect/disconnect/route";
 import { questionAllowance, QUESTIONS_PER_DAY } from "@/auth/questionQuota";
 import { WALLET_ENDED, WALLET_UNREACHABLE } from "@/auth/tier";
 import { db } from "@/db";
@@ -34,9 +35,9 @@ const seedContact = () =>
     record: { contacts: { [handle]: [{ source: "bio", kind: "email", value: `${handle}@example.com` }] } },
   });
 const pressReveal = () => reveal(new Request(`${APP_URL}/api/reveal`, { method: "POST", body: JSON.stringify({ threadId: id, handle }) }));
-const askOne = () => {
+const askOne = (tier?: "free" | "wallet") => {
   fake.services = services(fakeAnyApi({}).make, new ScriptedModel([() => [toolCall("f", "finish", { answer: "No creators found." })]]));
-  return ask(new Request(`${APP_URL}/api/runs`, { method: "POST", body: JSON.stringify({ question: "Find pottery creators" }) }));
+  return ask(new Request(`${APP_URL}/api/runs`, { method: "POST", body: JSON.stringify({ question: "Find pottery creators", tier }) }));
 };
 const connections = () => db().select().from(walletConnections);
 
@@ -70,6 +71,21 @@ test("a question on an ended, expired connection is refused with nothing counted
   await settled(runId);
   expect((await readStoredRun(runId))?.tier).toBe("free");
   expect((await questionAllowance("owner"))?.left).toBe(QUESTIONS_PER_DAY - 1);
+});
+
+// Found by the review of 2026-12-12: the question ran in public though the page it was asked on promised it was private.
+test("a question asked on a page that still shows the wallet, disconnected in another tab, is refused with nothing counted; asked as free it runs", async () => {
+  await connectWallet(instance.anyapi);
+  await disconnect();
+  const refused = await askOne("wallet");
+  expect(refused.status).toBe(409);
+  expect(await refused.json()).toEqual({ error: WALLET_ENDED });
+  expect(await db().select().from(runs)).toEqual([]);
+  expect((await questionAllowance("owner"))?.left).toBe(QUESTIONS_PER_DAY);
+
+  const { id: runId } = (await (await askOne("free")).json()) as { id: string };
+  await settled(runId);
+  expect((await readStoredRun(runId))?.tier).toBe("free");
 });
 
 test("an access token in date is used without a refresh; a refresh AnyAPI cannot answer keeps the connection and grants nothing, with a message to try again", async () => {

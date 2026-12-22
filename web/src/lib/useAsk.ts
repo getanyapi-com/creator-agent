@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useEffectEvent, useState } from "react";
 import { noneLeftMessage, type Allowance } from "@/auth/allowance";
 import { useSendToSignIn } from "@/auth/useSendToSignIn";
+import { useWallet } from "@/auth/WalletState";
 import { useHref } from "@/dev/useHref";
 
 export interface Ask {
@@ -45,6 +46,7 @@ export function useAsk(setText: (question: string) => void): Ask {
   const router = useRouter();
   const href = useHref();
   const { isSignedIn } = useAuth();
+  const { connected } = useWallet();
   const clerk = useClerk();
   const sendToSignIn = useSendToSignIn();
   const [pending, setPending] = useState(false);
@@ -60,7 +62,9 @@ export function useAsk(setText: (question: string) => void): Ask {
     setPending(true);
     setError(null);
     setNoneLeft(false);
-    fetch("/api/runs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question }) })
+    // What this page told the asker: with a wallet, that the question is private.
+    const tier = connected ? "wallet" : "free";
+    fetch("/api/runs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question, tier }) })
       .then(async (res) => {
         const body = (await res.json().catch(() => ({}))) as { id?: string; error?: string; allowance?: Allowance };
         if (res.status === 401) return signInFirst(question);
@@ -68,7 +72,7 @@ export function useAsk(setText: (question: string) => void): Ask {
           setNoneLeft(true);
           throw new Error(noneLeftMessage(body.allowance));
         }
-        // The wallet connection has just ended: the server now shows the account free, so the page is redrawn from it.
+        // The wallet connection has ended: the server now shows the account free, so the page is redrawn from it.
         if (res.status === 409) router.refresh();
         if (!res.ok || body.id === undefined) throw new Error(body.error ?? "The question could not be started.");
         router.push(href(`/t/${body.id}`));
