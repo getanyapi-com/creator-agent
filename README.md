@@ -302,6 +302,12 @@ commit, and then polls `APP_HEALTH_URL` until it answers 200. Migrations are not
 job: `docker-entrypoint.sh` applies them before the server starts, and one replica means
 they run once.
 
+`/api/health` says only that the server and its database are up. `/api/health/questions` says
+whether questions get answers, so point an hourly monitor at it: it answers 503 with the reason
+when the app's own test question failed, when every question of the last two hours failed, or
+when less than $1 is left on your AnyAPI key. The app asks itself that question at most every
+six hours, only when something reads the address; each costs about a third of a cent.
+
 `scripts/deploy-manual.sh` does the same from a clean checkout, for when the workflow is
 not an option:
 
