@@ -17,6 +17,8 @@ const HANDLE_FIELD = /^@?[A-Za-z0-9._]{1,30}$/;
 const NUMERIC = /^\s*\d+(?:\.\d+)?\s*$/;
 const TIKTOK_VIDEO_URL = /^https:\/\/(?:www\.|m\.)?tiktok\.com\/@[A-Za-z0-9._]{2,24}\/(?:video|photo)\/\d{1,30}$/;
 const INSTAGRAM_REEL_URL = /^https:\/\/(?:www\.)?instagram\.com\/(?:reel|reels|p)\/([^/]+)\/?$/;
+/** Fields that say what a tool looks for: a brand's web address or an account in them is the search, not a contact detail. */
+const LOOKED_FOR = new Set(["video", "query"]);
 /** Fields that hold one video id each; `evidence_id` may also name a transcript, a watch or sampled comments (`t:`, `w:`, `c:`). */
 const VIDEO_ID_FIELDS = new Set(["proof_video_id", "video_id", "video_ids"]);
 /** A creator named with its network ("ig:@ann", "tt:@ann"), which the cleaner would read as a messenger handle. */
@@ -83,7 +85,7 @@ function parse(schema: Schema, value: unknown, key: string, removed: { n: number
   if (numeric && typeof value === "number" && Number.isFinite(value)) return value;
   if (allowed.includes("string") && typeof value === "string") {
     if (isIdentifier(key, value.trim())) return value.trim();
-    const cleaned = cleanUserText(value, handles, { keepReelLinks: key === "video" });
+    const cleaned = cleanUserText(value, handles, { keepAsked: LOOKED_FOR.has(key) });
     removed.n += cleaned.removed;
     return cleaned.value;
   }
@@ -91,7 +93,7 @@ function parse(schema: Schema, value: unknown, key: string, removed: { n: number
   return undefined;
 }
 
-/** The declared tools' calls only, each with a safe id and its arguments in declared form; mentions of the run's `handles` stay. */
+/** The declared tools' calls only, each with a safe id and its arguments in declared form; what the run may name (`handles`) stays. */
 export function canonicalCalls(calls: ToolCall[], tools: ToolSpec[], handles: ReadonlySet<string> = new Set()): Canonical {
   const declared = new Map(tools.map((t) => [t.function.name, t.function.parameters]));
   const removedIn = new Map<string, number>();

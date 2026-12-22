@@ -42,6 +42,10 @@ const MAIL_HOSTS = "gmail|googlemail|yahoo|hotmail|outlook|icloud|protonmail|pro
 const NETWORKS =
   "instagram|insta|ig|snapchat|snap|telegram|tg|whats\\s?app|wechat|discord|kik|viber|facebook|fb|twitter|youtube|yt|linkedin|kakao(?:talk)?|onlyfans|fansly|patreon|twitch|pinterest|tumblr|bluesky|bsky|reddit|substack|cash\\s?app|venmo|paypal";
 const NETWORKS_COLON_ONLY = "x|sc|wa|line|signal|threads|kick";
+/** Those of the networks above where a person is written to, not watched: an account there is a contact detail even in a question. */
+const MESSAGING = /\b(?:snapchat|snap|sc|telegram|tg|whats\s?app|wa|wechat|discord|kik|viber|signal|line|kakao(?:talk)?|cash\s?app|venmo|paypal)\b/i;
+/** Pages that only lead to a person's contacts: chats, and link-in-bio pages. */
+const CONTACT_HOSTS: ReadonlySet<string> = new Set([...LINK_IN_BIO_HOSTS, "wa.me", "api.whatsapp.com", "t.me", "telegram.me", "discord.gg", "m.me"]);
 /**
  * Networks whose name followed by a bare word is read as a handle there ("Instagram ambercreates"); "snap" is too common a word.
  * A name glued to a dot and a word is a domain ("instagram.com"), left for the link patterns.
@@ -68,10 +72,12 @@ const BARE_HANDLE = String.raw`${NOT_ADDRESS}[A-Za-z0-9._]{3,30}`;
  */
 const PHONE_SEP = String.raw`[\s()./\p{Pd}\u2212\u00B7\u2022\u2027\u2219\u22C5\u30FB\uFF65]`;
 const TIKTOK_LINK = /https:\/\/(?:www\.|m\.)?tiktok\.com\/@[A-Za-z0-9._]{2,24}(?:\/(?:video|photo)\/\d+)?(?![\w/.])/gi;
-/** A link to one Instagram reel or post, as people paste it; kept only where `keepReelLinks` asks. */
+/** A link to one Instagram reel or post, as people paste it; kept only where `keepAsked` asks. */
 const INSTAGRAM_REEL_LINK = /https:\/\/(?:www\.)?instagram\.com\/(?:reel|reels|p)\/[A-Za-z0-9_-]{4,40}\/?(?![\w/.-])/gi;
-/** A reel's id as the run writes it, "reel:<shortcode>" ("reel:DX-1234567" holds no phone number); kept where `keepReelLinks` asks. */
+/** A reel's id as the run writes it, "reel:<shortcode>" ("reel:DX-1234567" holds no phone number); kept where `keepAsked` asks. */
 const REEL_ID = /\breel:[A-Za-z0-9_-]{4,40}(?![\w-])/gi;
+/** A web address, with or without https:// in front. */
+const ADDRESS = new RegExp(String.raw`(?<![@\w.])(?:https?:\/\/)?(?:${LABEL}\.){1,127}${TLD}(?![\w-])(?:\/[^\s<>"'\`]*)?`, "gi");
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 /** A TikTok or Instagram mention: @ and a handle of at most 30 characters (Instagram's limit), not ending in a dot. */
 export const MENTION = /(?<![\w@/])@([A-Za-z0-9._]{1,29}[A-Za-z0-9_])(?![\w]|\.\w)/g;
@@ -81,7 +87,7 @@ const DECIMAL = /^\d+\.\d+$/;
 interface Pattern {
   kind: ContactKind;
   re: RegExp;
-  /** A network's name followed by a bare word, read as a handle there; skipped where `bareNetworkHandles` is false. */
+  /** A network's name followed by a bare word, read as a handle there; in user text only when it is written like one (`handleLike`). */
   bare?: true;
 }
 
@@ -111,7 +117,7 @@ const PATTERNS: Pattern[] = [
     re: new RegExp(String.raw`\b(?:dm|message|msg|text|contact|reach|add|hmu)\s+(?:me\s+)?(?:at\s+)?${HANDLE}\s+(?:on|at|via|in)\s+(?:my\s+)?(?:${NETWORKS})\b`, "gi"),
   },
   { kind: "messenger", re: new RegExp(String.raw`\b(?:${NETWORKS_BARE})\b(?!\.\w)[^\p{L}\p{N}\n]{1,4}(?!(?:${AFTER_NETWORK})\b)${BARE_HANDLE}`, "giu"), bare: true },
-  { kind: "link", re: new RegExp(String.raw`(?<![@\w.])(?:${LABEL}\.){1,127}${TLD}(?![\w-])(?:\/[^\s<>"'\`]*)?`, "gi") },
+  { kind: "link", re: ADDRESS },
   { kind: "phone", re: new RegExp(String.raw`(?<![\w+])(?:\+|00)?\d(?:${PHONE_SEP}{0,3}\d){6,14}(?!\w)`, "gu") },
 ];
 
@@ -171,22 +177,40 @@ function notAPhone(match: string): boolean {
 
 export interface StripOptions {
   /**
-   * Keeps links to an Instagram reel or post, and "reel:<shortcode>" ids, in user text. Only for the user's question and a tool's `video`
-   * argument: in scraped text (a bio, a caption, a transcript) an Instagram link is a contact detail.
+   * Keeps what a person asks about: accounts on a network people post on ("ig @ann"), web addresses, reel links and
+   * "reel:<shortcode>" ids. Only for the user's question and what a tool looks for: in scraped text (a bio, a
+   * caption, a transcript) each is a contact detail. An email, a phone number, a chat app's account and a link-in-bio
+   * page go everywhere.
    */
-  keepReelLinks?: boolean;
-  /**
-   * Reads a network's name followed by a bare word as a handle there ("Instagram ambercreates"); true unless
-   * set. False only for the user's question, where "Find Instagram pottery creators" names a topic, not a
-   * handle; every other way of writing a contact is still removed there.
-   */
-  bareNetworkHandles?: boolean;
+  keepAsked?: boolean;
+}
+
+/** The host of a web address, without www.; null for a page that only leads to contacts and for a link written any other way. */
+function siteOf(address: string): string | null {
+  const host = /^(?:https?:\/\/)?(?:www\.)?((?:[a-z0-9-]+\.)+[a-z]{2,})(?![\w-])/i.exec(address)?.[1]?.toLowerCase();
+  return host === undefined || CONTACT_HOSTS.has(host) ? null : host;
+}
+
+/** Whether the word after a network's name is written like a handle ("Instagram amber.pots", not "Instagram results"). */
+function handleLike(match: string): boolean {
+  const word = /[A-Za-z0-9._]+$/.exec(match)?.[0].replace(/\.+$/, "") ?? "";
+  return /^[A-Za-z_]/.test(word) && /[\d_.]/.test(word);
+}
+
+/**
+ * What a cleaned question names, lower case: accounts, and the hosts of web addresses. The run may name them back:
+ * they are part of the `known` handles its own text is cleaned with.
+ */
+export function askedNames(question: string): Set<string> {
+  const named = [MENTION, /\b(?:instagram|insta|ig)\s*[:=]\s*@?([A-Za-z0-9._]{1,29}[A-Za-z0-9_])/gi, /\b(?:instagram|tiktok)\.com\/@?([A-Za-z0-9._]{1,29}[A-Za-z0-9_])/gi];
+  const accounts = named.flatMap((re) => [...question.matchAll(re)].map((m) => (m[1] ?? "").toLowerCase()));
+  return new Set([...accounts, ...[...question.matchAll(ADDRESS)].flatMap((m) => siteOf(m[0]) ?? [])]);
 }
 
 /**
  * Removes every contact detail from a text and returns the cleaned text with what was removed.
- * TikTok text also loses every link and bare domain; text from the user or a model keeps only links
- * to a TikTok profile or video, which the code itself builds, and Instagram reel links where `options` asks.
+ * TikTok text also loses every link and bare domain; text from the user or a model keeps links to a TikTok profile or
+ * video, which the code itself builds, mentions and web addresses that are `known`, and what `options` asks for.
  */
 export function stripContacts(
   text: string,
@@ -194,7 +218,7 @@ export function stripContacts(
   known: ReadonlySet<string> = NO_HANDLES,
   options: StripOptions = {},
 ): { clean: string; contacts: Contact[] } {
-  let clean = normalizeText(text);
+  let clean = normalizeText(text).replace(/\uE000/g, "");
   const kept: string[] = [];
   const setAside = (found: string): string => {
     kept.push(found);
@@ -202,24 +226,41 @@ export function stripContacts(
   };
   // TikTok links, and mentions of handles the run holds, are set aside under a private-use marker while the patterns run, then put back.
   if (source === "user") clean = clean.replace(TIKTOK_LINK, setAside);
-  if (source === "user" && options.keepReelLinks) clean = clean.replace(INSTAGRAM_REEL_LINK, setAside).replace(REEL_ID, setAside);
+  if (source === "user" && options.keepAsked) clean = clean.replace(INSTAGRAM_REEL_LINK, setAside).replace(REEL_ID, setAside);
   if (known.size) clean = clean.replace(MENTION, (m, h: string) => (known.has(h.toLowerCase()) ? setAside(m) : m));
   const contacts: Contact[] = [];
+  const named = (kind: ContactKind, match: string): boolean => {
+    if (kind === "messenger") return options.keepAsked === true && !MESSAGING.test(match);
+    const site = kind === "link" ? siteOf(match) : null;
+    return site !== null && (options.keepAsked === true || known.has(site));
+  };
   for (const { kind, re, bare } of PATTERNS) {
-    if (bare && options.bareNetworkHandles === false) continue;
     clean = clean.replace(re, (match) => {
       if (kind === "phone" && notAPhone(match)) return match;
+      if (bare && source === "user" && !handleLike(match)) return match;
+      if (named(kind, match)) return setAside(match);
       contacts.push({ kind, value: match.trim() });
       return CONTACT_PLACEHOLDER;
     });
   }
-  clean = clean.replace(/\uE000(\d+)\uE000/g, (_, i: string) => kept[Number(i)] ?? "");
-  return { clean, contacts };
+  // What was set aside may hold an earlier marker (a TikTok link inside another address), never its own.
+  const restore = (t: string): string => t.replace(/\uE000(\d+)\uE000/g, (_, i: string) => restore(kept[Number(i)] ?? ""));
+  return { clean: restore(clean), contacts };
 }
 
-/** Where user text holds a link the cleaner keeps there: a TikTok profile or video, an Instagram reel, a "reel:<shortcode>" id. */
-export function keptLinkRanges(text: string): [number, number][] {
-  return [TIKTOK_LINK, INSTAGRAM_REEL_LINK, REEL_ID].flatMap((re) => [...text.matchAll(re)].map((m): [number, number] => [m.index, m.index + m[0].length]));
+type Range = [number, number];
+const range = (m: RegExpExecArray): Range => [m.index, m.index + m[0].length];
+
+/** Where a question holds a link the cleaner keeps there: a TikTok profile or video, an Instagram reel, a "reel:<shortcode>" id. */
+export function keptLinkRanges(text: string): Range[] {
+  return [TIKTOK_LINK, INSTAGRAM_REEL_LINK, REEL_ID].flatMap((re) => [...text.matchAll(re)].map(range));
+}
+
+/** Where a text names something `known`: an @mention of a handle, or a web address on its host. */
+export function knownRanges(text: string, known: ReadonlySet<string>): Range[] {
+  const mentions = [...text.matchAll(MENTION)].filter((m) => known.has((m[1] ?? "").toLowerCase()));
+  const sites = [...text.matchAll(ADDRESS)].filter((m) => known.has(siteOf(m[0]) ?? ""));
+  return [...mentions, ...sites].map(range);
 }
 
 /** True when the text still holds anything the cleaner would remove. */

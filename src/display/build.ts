@@ -9,7 +9,7 @@ import type { RunOutput } from "../trace.ts";
 import { CONTACT_PLACEHOLDER } from "../contacts.ts";
 import { creatorKey, profileUrl, validHandleFor, videoPlatform, videoUrl, type Platform } from "../platform.ts";
 import { clip } from "../untrusted.ts";
-import { gateCleaner, runHandles, type Cleaner } from "./clean.ts";
+import { gateCleaner, runNames, type Cleaner } from "./clean.ts";
 import { mediaLink, pageLink } from "./links.ts";
 import { revealContact } from "./reveal.ts";
 import { closingSteps, openingSteps, traceSteps } from "./steps.ts";
@@ -193,5 +193,5 @@ export function buildDisplay(run: RunOutput, clean: Cleaner): DisplayRun {
 
 /** The display object for a finished run: the only thing a browser may receive (round 4, A1). */
 export function toDisplay(run: RunOutput): DisplayRun {
-  return buildDisplay(run, gateCleaner(run.gate, runHandles(run)));
+  return buildDisplay(run, gateCleaner(run.gate, runNames(run.answer.question, run.evidence)));
 }
