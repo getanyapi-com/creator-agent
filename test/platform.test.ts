@@ -101,19 +101,20 @@ describe("Instagram reel ids and links in tool calls", () => {
     expect(out.patterns[0]?.video_ids).toEqual(["reel:DX-1234567", "7697388056269131039"]);
   });
 
-  it("still removes a contact from a query, and an Instagram link anywhere but a video argument", () => {
-    expect(args("search_videos", { query: "matcha ann@example.com https://www.instagram.com/reel/DXHRGxvzdVo/" }).query).toBe("matcha [removed] [removed]");
-    expect(args("inspect_video", { video: "https://www.instagram.com/ann.creates/ ann@example.com" }).video).toBe("[removed] [removed]");
+  it("removes a contact from what a tool looks for, and keeps the account, link or brand site it looks for", () => {
+    expect(args("search_videos", { query: "matcha ann@example.com https://www.instagram.com/reel/DXHRGxvzdVo/" }).query).toBe("matcha [removed] https://www.instagram.com/reel/DXHRGxvzdVo/");
+    expect(args("search_videos", { query: "calai.app code" }).query).toBe("calai.app code");
+    expect(args("inspect_video", { video: "https://www.instagram.com/ann.creates/ ann@example.com" }).video).toBe("https://www.instagram.com/ann.creates/ [removed]");
   });
 
-  it("removes an Instagram link from scraped text, and from user text unless asked to keep reel links", () => {
+  it("removes an Instagram link from scraped text, and from user text unless it is the question's", () => {
     const sinked: string[] = [];
     const caption = cleanText("new reel https://www.instagram.com/reel/DXHRGxvzdVo/ and instagram.com/ann", Infinity, (f) => sinked.push(...f.map((c) => c.value)));
     expect(caption).toBe("new reel [removed] and [removed]");
     expect(sinked).toHaveLength(2);
     const text = "is https://www.instagram.com/reel/DXHRGxvzdVo/ by instagram.com/ann";
     expect(stripContacts(text, "user").clean).toBe("is [removed] by [removed]");
-    expect(stripContacts(text, "user", undefined, { keepReelLinks: true }).clean).toBe("is https://www.instagram.com/reel/DXHRGxvzdVo/ by [removed]");
+    expect(stripContacts(text, "user", undefined, { keepAsked: true }).clean).toBe(text);
   });
 });
 

@@ -149,7 +149,7 @@ describe("the contact gate (round 4, A2)", () => {
     expect(out.gate).toMatchObject({ path: "patterns", reason: "the scan did not answer" });
   });
 
-  it.each(["Instagram ambercreates", "IG 📸 ambercreates", "DM ambercreates on Instagram", "OnlyFans: @amber", "Portfolio: amberstudio . com", "Call 202–555–0187", "Business: a m b e r @ e x a m p l e . c o m", "WhatsApp +٤٤ ٧٧٠٠ ٩٠٠١٢٣"])(
+  it.each(["Instagram amber_creates", "IG 📸 amber.creates", "DM ambercreates on Instagram", "OnlyFans: @amber", "Portfolio: amberstudio . com", "Call 202–555–0187", "Business: a m b e r @ e x a m p l e . c o m", "WhatsApp +٤٤ ٧٧٠٠ ٩٠٠١٢٣"])(
     "keeps the review's contact form %j out of the display object even when the scan finds nothing",
     async (form) => {
       const api = fakeAnyApi({ "tiktok.search_keyword": () => ({ videos: [searchRow("721", "amber", 340, form)] }) });

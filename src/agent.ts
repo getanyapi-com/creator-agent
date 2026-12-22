@@ -1,6 +1,7 @@
 import type { DroppedClaim, Tier } from "./answer.ts";
 import { verifyFinish } from "./closing.ts";
 import { mapLimit } from "./concurrency.ts";
+import { patternClean, runNames } from "./display/clean.ts";
 import { intakeStep, toolStep, turnStep, verifyStep } from "./display/steps.ts";
 import { forcedFinish, inspectedCreators } from "./finish/forced.ts";
 import { handlesToLookUp, lookUp, type Named } from "./finish/lookUp.ts";
@@ -159,10 +160,9 @@ async function runTurn(session: Session, messages: ChatMessage[], turn: number, 
     emit(session, turnStep(failed));
     return STOPPED.model;
   }
-  const snapshot = session.ctx.store.snapshot();
-  const handles = new Set([...snapshot.creators.map((c) => c.handle), ...snapshot.videos.map((v) => v.author)]);
-  const { calls, removedIn } = canonicalCalls(res.toolCalls, request.tools ?? [], handles);
-  const content = cleanUserText(res.content, handles).value;
+  const names = runNames(session.question, session.ctx.store.snapshot());
+  const { calls, removedIn } = canonicalCalls(res.toolCalls, request.tools ?? [], names);
+  const content = cleanUserText(res.content, names).value;
   messages.push({ role: "assistant", content, ...(calls.length ? { tool_calls: calls } : {}) });
   budget.setModelReserve(callBoundUsd(prices, { ...requestFor(session, messages, false), models: agentModels }));
   const record: TraceTurn = { turn, model: res.model, startedMs, ms: res.ms, costUsd: res.chargedUsd, finishReason: res.finishReason, attempts: res.attempts, content, toolCalls: [], note: null };
@@ -173,7 +173,7 @@ async function runTurn(session: Session, messages: ChatMessage[], turn: number, 
   const traced: TraceToolCall[] = await mapLimit(research, TOOL_PARALLELISM, async (call) => {
     const done = await runTracedTool(session.ctx, call.function.name, call.function.arguments, sinceStart(session));
     budget.addModelReserve(bytesBoundUsd(prices, agentModels, Buffer.byteLength(JSON.stringify(done.result))));
-    emit(session, toolStep(done, (q) => cleanUserText(q).value, (id) => session.ctx.store.getVideo(id)?.author ?? null));
+    emit(session, toolStep(done, (q) => patternClean(q, names, "query"), (id) => session.ctx.store.getVideo(id)?.author ?? null));
     return done;
   });
   traced.forEach((c, i) => {

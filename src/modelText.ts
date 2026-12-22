@@ -7,7 +7,7 @@ export interface Cleaned<T> {
   removed: number;
 }
 
-/** `handles`: the run's own handles, whose mentions stay ("@studio.ai" is a creator, not a domain). */
+/** `handles`: what the run may name (`runNames`), which stays ("@studio.ai" is a creator, not a domain). */
 export function cleanUserText(text: string, handles?: ReadonlySet<string>, options?: StripOptions): Cleaned<string> {
   const { clean, contacts } = stripContacts(text, "user", handles, options);
   return { value: clean, removed: contacts.length };
