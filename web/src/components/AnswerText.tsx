@@ -14,11 +14,11 @@ interface Props {
   className?: string;
 }
 
-/** Sentences as one paragraph in the core's order; a limit or an assumption is muted and says which it is. */
+/** Sentences in the core's order, each on a new line where the core starts one; a limit or an assumption is muted and says which it is. */
 export function AnswerText({ sentences, implied, className = "" }: Props) {
   if (sentences.length === 0) return null;
   return (
-    <p className={className}>
+    <p className={`whitespace-pre-line ${className}`}>
       {sentences.map((s, index) => (
         <Fragment key={index}>
           {index > 0 && " "}

@@ -124,10 +124,11 @@ export const FINISH_TOOL = tool(
       items: {
         type: "object",
         properties: {
-          pattern: { type: "string", description: "Short label: the hook or format every cited video shares. Never quote a line only one of them says." },
+          name: { type: "string", description: "What to call the hook or format, in a few words." },
+          pattern: { type: "string", description: "The hook or format every cited video shares, in one sentence. Never quote a line only one of them says." },
           video_ids: { type: "array", items: { type: "string" } },
         },
-        required: ["pattern", "video_ids"],
+        required: ["name", "pattern", "video_ids"],
       },
     },
     sections: {

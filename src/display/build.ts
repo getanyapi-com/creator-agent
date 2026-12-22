@@ -46,7 +46,7 @@ function sentences(b: Builder, text: string): DisplaySentence[] {
   return splitSentences(text).flatMap((s) => {
     const shown = b.clean("model", s);
     return shown?.trim() ? [{ text: shown, label: labels[s] ?? "other" }] : [];
-  });
+  }).map((s, i) => (i === 0 ? { ...s, text: s.text.trimStart() } : s));
 }
 
 /** The evidence a criterion cites; a bare `@handle` names the profile of the creator it is about, on `platform`. */
