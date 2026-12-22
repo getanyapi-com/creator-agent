@@ -95,7 +95,11 @@ export function renderAnswer(input: RenderInput): Answer {
     close,
     videos,
     patterns,
-    sections: settleSections(args.sections, { creators: creators.map((c) => creatorKey(c.platform, c.handle)), videoIds: shownVideoIds, ...(args.bestFit !== undefined ? { bestFit: args.bestFit } : {}) }),
+    sections: settleSections(args.sections, {
+      creators: creators.map((c) => creatorKey(c.platform ?? "tiktok", c.handle)),
+      videoIds: shownVideoIds,
+      ...(args.bestFit !== undefined ? { bestFit: args.bestFit } : {}),
+    }),
     assumptions: args.assumptions,
     limitsNote: [args.limits_note, ...country].filter((t) => t.trim()).join(" "),
     notFound: [...new Set(input.notFound.map((c) => c.handle))],
