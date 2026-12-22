@@ -55,6 +55,7 @@ export function parseSections(raw: unknown): FinishSection[] {
 export interface SectionScope {
   creators: string[];
   videoIds: Set<string>;
+  bestFit?: string | null;
 }
 
 /**
@@ -86,7 +87,8 @@ const section = (kind: SectionKind, heading: string, reason: string | null, keys
  * creators: a later best becomes a group, the creators after the first in it move to a group without a
  * reason, and with no best at all the first creator placed (or the answer's first) becomes the best,
  * without a reason. Creators no section names close the list as one group without a reason. A
- * section left with no member is dropped.
+ * section left with no member is dropped. A checked pick overrides the draft's ordering, and an
+ * explicit null leaves the candidates visible without naming a best fit.
  */
 export function settleSections(written: FinishSection[], scope: SectionScope): AnswerSection[] {
   const placed = new Set<string>();
@@ -103,7 +105,28 @@ export function settleSections(written: FinishSection[], scope: SectionScope): A
   }
   const rest = scope.creators.filter((k) => !placed.has(k));
   if (rest.length) out.push(section("group", CODE_HEADINGS.group, null, rest));
-  return oneBest(out.filter((s) => s.handles.length > 0 || s.videoIds.length > 0));
+  const filled = out.filter((s) => s.handles.length > 0 || s.videoIds.length > 0);
+  if (scope.bestFit === undefined) return oneBest(filled);
+  return applyBestFit(filled, scope.bestFit);
+}
+
+/** Promote the checked pick without moving reasons between unrelated creators. */
+function applyBestFit(sections: AnswerSection[], key: string | null): AnswerSection[] {
+  const chosen = key === null ? undefined : sections.find((s) => s.keys?.includes(key));
+  const out: AnswerSection[] = chosen && key !== null
+    ? [section("best", chosen.kind === "best" ? chosen.heading : CODE_HEADINGS.best, chosen.keys?.length === 1 ? chosen.reason : null, [key])]
+    : [];
+  for (const s of sections) {
+    if (s.kind === "pattern") {
+      out.push(s);
+      continue;
+    }
+    const rest = (s.keys ?? []).filter((k) => k !== key);
+    if (rest.length === 0) continue;
+    const neutral = s.kind === "best" || (key === null && s.heading === CODE_HEADINGS.group);
+    out.push(section("group", neutral ? "Other creators found" : s.heading, s.kind === "best" ? null : s.reason, rest));
+  }
+  return out;
 }
 
 /** Exactly one best section holding one creator, first among the creator sections, when there are creators. */
