@@ -92,7 +92,7 @@ describe("Instagram handles TikTok's rules would refuse", () => {
   const LONG = "abcdefghijklmnopqrstuvwxyz1234";
 
   it("are creators in free text, not figures or unknown names", () => {
-    const rules = { handles: new Set([LONG, "gram", "my", "a"]), evidenceText: "" };
+    const rules = { handles: new Set([LONG, "gram", "my", "a"]), figures: { stated: new Set<number>(), counted: [] } };
     expect(textProblems(`@${LONG}, @gram, @my and @a glaze mugs.`, rules)).toEqual({ figures: [], handles: [] });
   });
 

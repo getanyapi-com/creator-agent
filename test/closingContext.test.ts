@@ -6,7 +6,7 @@ import { narrativeRequest } from "../src/finish/narrative.ts";
 import { parseFinish, type FinishArgs } from "../src/finish/parse.ts";
 import { patternHeading } from "../src/finish/patternHeading.ts";
 import { subjectContext } from "../src/finish/subjects.ts";
-import { claimsRequest } from "../src/finish/verify.ts";
+import { claimsRequest, entriesIn } from "../src/finish/verify.ts";
 import type { ChatModel, ChatRequest } from "../src/llm.ts";
 import { DAY, NOW_SEC, VERIFIER } from "./fakes.ts";
 
@@ -96,7 +96,7 @@ describe("patterns the check cannot confirm (round 5)", () => {
   });
 });
 
-describe("a closing check whose reply cannot be read asks once more (round 5)", () => {
+describe("a closing check asks again about what a reply leaves without an answer (round 5; audit of 2026-12-21)", () => {
   const replies = (...contents: (string | Error)[]): { llm: ChatModel; calls: () => number } => {
     let n = 0;
     return {
@@ -112,18 +112,32 @@ describe("a closing check whose reply cannot be read asks once more (round 5)", 
     };
   };
   const v = (llm: ChatModel) => ({ llm, budget: new Budget(1), prices: { [VERIFIER]: { promptUsd: 0, completionUsd: 0 } }, model: VERIFIER });
-  const req: ChatRequest = { models: [VERIFIER], messages: [], maxTokens: 10, timeoutMs: 10 };
-  const read = (c: string): number | null => (c === "ok" ? 1 : null);
+  const asks: string[][] = [];
+  const ask = async (llm: ChatModel) => {
+    const { askEach } = await import("../src/finish/askEach.ts");
+    asks.length = 0;
+    const requestFor = (ids: ReadonlySet<string>): ChatRequest => {
+      asks.push([...ids]);
+      return { models: [VERIFIER], messages: [], maxTokens: 10, timeoutMs: 10 };
+    };
+    const done = await askEach(v(llm), ["1", "2", "3"], requestFor, (c) => entriesIn(c, "a", (e) => (typeof e.n === "number" ? e.n : null)));
+    return [Object.fromEntries(done.answers), done.ran];
+  };
 
-  it("uses a second reply when the first is broken, and stops after the second", async () => {
-    const { askReadable, READ_TRIES } = await import("../src/finish/askReadable.ts");
-    const once = replies("{broken", "ok");
-    expect(await askReadable(v(once.llm), req, read)).toMatchObject({ value: 1, ran: true });
-    const never = replies("{broken");
-    expect(await askReadable(v(never.llm), req, read)).toMatchObject({ value: null, ran: true });
-    expect(never.calls()).toBe(READ_TRIES);
+  it("uses what a reply answers and asks again only about the rest", async () => {
+    expect(await ask(replies('{"a":[{"id":"1","n":7},{"id":"2","n":"seven"}]}', "{broken", '{"a":[{"id":"2","n":8},{"id":"3","n":9}]}').llm)).toEqual([{ 1: 7, 2: 8, 3: 9 }, true]);
+    expect(asks).toEqual([["1", "2", "3"], ["2", "3"], ["2", "3"]]);
+  });
+
+  it("uses nothing of a reply with an id it was not asked about or one given twice, and stops after its last try", async () => {
+    const never = replies('{"a":[{"id":"1","n":7},{"id":"4","n":7}]}', '{"a":[{"id":"1","n":7},{"id":"1","n":8}]}');
+    expect(await ask(never.llm)).toEqual([{}, true]);
+    expect(never.calls()).toBe(3);
+  });
+
+  it("does not repeat a call that failed", async () => {
     const down = replies(new Error("timeout"));
-    expect(await askReadable(v(down.llm), req, read)).toMatchObject({ value: null, ran: false });
+    expect(await ask(down.llm)).toEqual([{}, false]);
     expect(down.calls()).toBe(1);
   });
 });

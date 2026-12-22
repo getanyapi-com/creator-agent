@@ -70,27 +70,22 @@ describe("sections through the run (round 4, E1 to E3)", () => {
     expect(d.sections[2]?.videos.map((v) => v.views)).toEqual([900, 800]);
   });
 
-  it("drops a reason the evidence does not show and keeps the section's members; a heading with a figure gets the code's heading", async () => {
-    const out = await run({ answer: "Potters fit.", sections: [{ kind: "best", heading: "Top 1 pick", reason: "@amber is a licensed surgeon.", members: ["@amber"] }] });
+  it("drops a reason the evidence does not show and keeps the section's members; a heading with a made-up figure gets the code's heading", async () => {
+    const out = await run({ answer: "Potters fit.", sections: [{ kind: "best", heading: "Top 4321 pick", reason: "@amber is a licensed surgeon.", members: ["@amber"] }] });
     const d = toDisplay(out);
     expect(d.sections[0]).toMatchObject({ kind: "best", heading: "Best fit", reason: null });
     expect(d.sections[0]?.creators.map((c) => c.handle)).toEqual(["amber"]);
     expect(d.sections[1]).toMatchObject({ kind: "group", heading: "Also fit", reason: null });
   });
 
-  it("drops a direct-answer sentence that lists the creators when the answer has sections", async () => {
-    const out = await run({ answer: "Potters fit. They are @amber and @ben.", sections: [{ kind: "best", heading: "Glazes", reason: "@amber glazes a mug.", members: ["@amber"] }] });
-    expect(out.answer.directAnswer).toBe("Potters fit.");
-    expect(out.answer.droppedClaims.some((c) => c.reason.includes("the sections show them"))).toBe(true);
+  // "Yes, @emilymariko is a strong fit" was cut as a list: she is on both networks (audit of 2026-12-21).
+  it("keeps a direct answer that names the creators", async () => {
+    const answer = "Yes, @amber fits. She and @ben glaze on camera.";
+    expect((await run({ answer })).answer.directAnswer).toBe(answer);
   });
 });
 
 describe("fixes after the final measurement (round 4)", () => {
-  it("keeps the handle list out of the summary even when the model wrote no sections", async () => {
-    const out = await run({ answer: "Potters fit. They are @amber and @ben." });
-    expect(out.answer.directAnswer).toBe("Potters fit.");
-  });
-
   it("sends a section's reason to the verifier with the creators it is about, and its heading not at all", async () => {
     const seen: { text: string; about?: string[] }[] = [];
     const api = fakeAnyApi({ "tiktok.search_keyword": () => ({ videos: [searchRow("1", "amber", 900, "Glazing a mug.")] }) });

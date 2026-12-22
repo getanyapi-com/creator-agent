@@ -70,15 +70,15 @@ describe("a retry never leaves the answer with fewer creators than the sent-back
     runAgent("Find pottery creators", { kind: "free" }, services(potters().make, new ScriptedModel([search, first, retry], 0.0002, verifierSaying("supported"))));
 
   it("builds the answer from the sent-back finish's passing claims when the retry lists fewer creators", async () => {
-    const out = await run(listed("Six potters fit.", three), listed("Potters fit.", [["dorian", "[removed]"]]));
+    const out = await run(listed("All 721 potters fit.", three), listed("Potters fit.", [["dorian", "[removed]"]]));
     expect(out.answer.finishedBy).toBe("model");
     expect(out.answer.creators.map((c) => c.handle)).toEqual(["amber", "basil", "cedar"]);
-    expect(out.answer.droppedClaims.map((d) => d.reason).join(" ")).toContain("figures Six");
+    expect(out.answer.droppedClaims.map((d) => d.reason).join(" ")).toContain("figures 721");
     expect(out.answer.droppedClaims.some((d) => d.claim === "@dorian")).toBe(false);
   });
 
   it("keeps a retry that lists as many creators", async () => {
-    const out = await run(listed("Six potters fit.", three), listed("These potters fit.", three));
+    const out = await run(listed("All 721 potters fit.", three), listed("These potters fit.", three));
     expect(out.answer.creators.map((c) => c.handle)).toEqual(["amber", "basil", "cedar"]);
     expect(out.answer.directAnswer).toBe("These potters fit.");
     expect(out.answer.droppedClaims).toEqual([]);
@@ -86,7 +86,7 @@ describe("a retry never leaves the answer with fewer creators than the sent-back
 
   it("keeps the retry of an answer that is patterns and no creators", async () => {
     const patterns = (pattern: string) => () => [toolCall("f", "finish", { answer: "Making videos lead.", patterns: [{ pattern, video_ids: ["11", "12"] }] })];
-    const out = await run(patterns("Six making videos lead."), patterns("Making videos lead the topic."));
+    const out = await run(patterns("The 721 making videos lead."), patterns("Making videos lead the topic."));
     expect(out.answer.creators).toEqual([]);
     expect(out.answer.patterns.map((p) => p.pattern)).toEqual(["Making videos lead the topic."]);
   });
