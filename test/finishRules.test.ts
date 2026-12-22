@@ -34,7 +34,7 @@ describe("narrative text is verified sentence by sentence (round 4, B1)", () => 
     expect(out.answer.directAnswer).not.toContain("licensed surgeon");
     expect(out.answer.videos[0]?.note).toBeNull();
     expect(out.answer.assumptions).toEqual([]);
-    expect(out.answer.droppedClaims.map((d) => d.reason)).toEqual(expect.arrayContaining([expect.stringContaining("evidence does not show"), expect.stringContaining("Marlow Finch without an @handle")]));
+    expect(out.answer.droppedClaims.map((d) => d.reason)).toEqual(expect.arrayContaining([expect.stringContaining("evidence does not show"), expect.stringContaining("Marlow Finch, whom the evidence does not")]));
   });
 
   it("keeps a name the question gives, and statements about limits and assumptions, labelled as such", async () => {
@@ -48,6 +48,15 @@ describe("narrative text is verified sentence by sentence (round 4, B1)", () => 
     ]);
   });
 
+  // 27 sentences in five of 33 answers were cut for "naming someone without an @handle" (audit of 2026-12-21).
+  it("keeps a sentence whatever the verifier lists as its names, when it wrote them as @handles or the evidence holds them", async () => {
+    const args = { answer: "@amber glazes a ceramic mug. The Ceramic Mug trend is back. Amber films it herself.", videos: [{ video_id: "721", note: "Shows a mug." }] };
+    const kinds = { "@amber glazes a ceramic mug.": { kind: "shown", names: ["amber", "@amber"] }, "The Ceramic Mug trend is back.": { kind: "shown", names: ["Ceramic Mug"] }, "Amber films it herself.": { kind: "shown", names: ["Amber"] }, "Shows a mug.": { kind: "shown", names: ["@basil"] } };
+    const out = await answer(args, verifier(kinds));
+    expect(out.answer.directAnswer).toBe(args.answer);
+    expect(out.answer.videos[0]?.note).toBe("Shows a mug.");
+  });
+
   it("says the text could not be checked, and keeps none of it, when the verifier's reply cannot be read", async () => {
     const out = await answer(unproven, () => "not json");
     expect(out.answer.directAnswer).toBe(NARRATIVE_UNCHECKED);
@@ -55,12 +64,24 @@ describe("narrative text is verified sentence by sentence (round 4, B1)", () => 
   });
 });
 
-describe("quantities in free text (round 4, B2)", () => {
-  const rules = { handles: new Set(["amber"]), evidenceText: "a ceramic mug being glazed. #721" };
-  it.each(["@amber has ٣٤٠٠ followers.", "@amber has 721 followers.", "@amber has one follower.", "Only one of her videos broke out."])("finds a figure in %j", (text) => {
-    expect(textProblems(text, rules).figures.length).toBeGreaterThan(0);
+describe("numbers in free text come from the evidence (round 4, B2; audit of 2026-12-21)", () => {
+  /** Somebody said $250 and 40k; the evidence counts 1,201,334 views, 181.9 times usual, 3.5 posts a week and 38 days ago. */
+  const rules = { handles: new Set(["amber"]), figures: { stated: new Set([250, 40_000]), counted: [1_201_334, 181.9, 3.5, 38] } };
+  it.each([
+    ["@amber has ٣٤٠٠ followers.", ["3400"]],
+    ["It got 1.3M views, or 1,201,335.", ["1.3M", "1,201,335"]],
+    ["She charges $300, not $20.", ["$300", "$20"]],
+    ["About 60% of them are women.", ["60"]],
+    ["See 7687877955111947551.", ["7687877955111947551"]],
+  ])("finds the made-up numbers in %j", (text, figures) => {
+    expect(textProblems(text, rules).figures).toEqual(figures);
   });
-  it.each(["No one here is sponsored.", "This one makes mugs."])("finds none in %j", (text) => {
+  it.each([
+    "It got 1.2M views, 1,201,334 to be exact, 182x her usual.",
+    "She charges $250 for 40k followers, or 40,000.",
+    "Two of the 12 post 3.5 times a week, 38 days ago in 2026.",
+    "Rates per 1,000 followers for the GPT-4o and Gen2 crowd.",
+  ])("finds none in %j", (text) => {
     expect(textProblems(text, rules).figures).toEqual([]);
   });
 });

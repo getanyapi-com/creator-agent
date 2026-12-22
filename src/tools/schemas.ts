@@ -82,7 +82,7 @@ const criterion = {
 
 export const FINISH_TOOL = tool(
   "finish",
-  "End the research and give the answer. Write no numbers or number words in any text; the code adds every figure from the evidence. Content claims are re-read against the text they cite; a claim the text does not show becomes unknown.",
+  "End the research and give the answer. Write a number only as the results show it; a sentence with any other number is deleted. Content claims are re-read against the text they cite; a claim the text does not show becomes unknown.",
   {
     answer: { type: "string", description: "A short direct answer to the question: a one-paragraph summary above the sections that does not list the creators." },
     checks,
@@ -138,8 +138,8 @@ export const FINISH_TOOL = tool(
         type: "object",
         properties: {
           kind: { type: "string", enum: ["best", "group", "pattern"] },
-          heading: { type: "string", description: "A few words, no numbers." },
-          reason: { type: "string", description: "One or two sentences the cited evidence shows (what was seen, said, captioned or measured), creators only as @handle, no numbers; no cause the evidence does not show." },
+          heading: { type: "string", description: "A few words." },
+          reason: { type: "string", description: "One or two sentences the cited evidence shows (what was seen, said, captioned or measured), creators only as @handle; no cause the evidence does not show." },
           members: { type: "array", items: { type: "string" }, description: "@handle of each creator (tt:@handle or ig:@handle when the same handle is on both networks), or the video ids for a pattern." },
         },
         required: ["kind", "heading", "reason", "members"],

@@ -8,16 +8,19 @@ import { basedIn, checkLabel, countryInText } from "./checks.ts";
 import { admitClose, closeShown, type FinishClose } from "./close.ts";
 import { evidenceText } from "./evidenceText.ts";
 import { creatorRef, resolveEvidence } from "./evidenceRef.ts";
+import { countedIn, statedIn } from "./figures.ts";
 import type { FinishArgs, FinishCreator, FinishCriterion } from "./parse.ts";
 import { memberKey } from "./sections.ts";
-import { keepSupportedSentences, splitSentences, textProblems, type TextRules } from "./textClaims.ts";
+import { keepSupportedSentences, textProblems, type TextRules } from "./textClaims.ts";
 
 /** The start of every failure about a figure, so checks can tell those apart. */
 export const FIGURES_FAILURE = "figures";
 
-/** What the run knows besides evidence: its clock, the handles it looked for and did not find, and how many creators the question asked for. */
+/** What the run knows besides evidence: its clock, the question, the handles it looked for and did not find, and how many creators the question asked for. */
 export interface RunFacts {
   nowSec: number;
+  /** Absent where a test has none; the numbers it holds may be said back. */
+  question?: string;
   notFound: string[];
   wanted: number | null;
   /** Creators (`creatorKey`) whose profile the code looked up for a finish; absent offline, where nothing is looked up. */
@@ -58,11 +61,11 @@ export function validateFinish(store: EvidenceStore, args: FinishArgs, run: RunF
   const notFound = new Set(run.notFound);
   const rules: TextRules = {
     handles: new Set([...snapshot.videos.map((v) => v.author), ...snapshot.creators.map((c) => c.handle)].filter((h) => !notFound.has(h))),
-    evidenceText: evidenceText(snapshot),
+    figures: { stated: new Set([...statedIn(`${run.question ?? ""}\n${evidenceText(snapshot)}`), ...args.checks.map((c) => Number(c.value))]), counted: countedIn(store, run.nowSec) },
   };
   const textCheck = (label: string, text: string): string => {
     const { figures, handles } = textProblems(text, rules);
-    if (figures.length) fail(label, `${FIGURES_FAILURE} ${figures.join(", ")} are not allowed; write no numbers or number words, the code adds every figure`);
+    if (figures.length) fail(label, `${FIGURES_FAILURE} ${figures.join(", ")} are not in the evidence; write a number only as the results show it, never one you estimated, added up or know from elsewhere, and no video ids`);
     if (handles.length) fail(label, `creators ${handles.join(", ")} are not in the evidence; name only creators you saw (the code lists those not found)`);
     return figures.length || handles.length ? keepSupportedSentences(text, rules) : text;
   };
@@ -77,9 +80,8 @@ export function validateFinish(store: EvidenceStore, args: FinishArgs, run: RunF
   const admitted = admitClose({ store, checks: args.checks, nowSec: run.nowSec, exact }, [...checked.oneMiss.map(nominated), ...args.closeNamed]);
   const closeFound = closeShown(checked.creators.length, run.wanted) ? admitted : { ...admitted, close: [], notes: [] };
   const sections = args.sections.map((s, i) => ({ ...s, heading: textCheck(`section ${i + 1} heading`, s.heading), reason: textCheck(`section ${i + 1} reason`, s.reason) }));
-  const answer = withoutCreatorList(textCheck("answer", args.answer), checked.creators.map((c) => c.handle), fail);
   const kept: FinishArgs = {
-    answer,
+    answer: textCheck("answer", args.answer),
     checks: args.checks,
     checksReadBy: args.checksReadBy,
     checkProblems: [],
@@ -136,17 +138,6 @@ function lookedUpOutside(store: EvidenceStore, removed: Removed[], lookedUp: Rea
 function nominated(c: FinishCreator): FinishClose {
   const topic = c.criteria.find((k) => !k.check && k.state === "supported" && k.evidence_id);
   return { handle: c.handle, platform: c.platform, proof_video_id: c.proof_video_id, evidence_id: topic?.evidence_id ?? null };
-}
-
-/**
- * The direct answer is the summary above the sections, which the display object always has when
- * there are creators, so it must not repeat the list of handles (round 4, E2): a sentence naming two
- * or more of the answer's creators is dropped.
- */
-function withoutCreatorList(answer: string, handles: string[], fail: Fail): string {
-  const names = (s: string): number => handles.filter((h) => new RegExp(`@${h.replace(/\./g, "\\.")}(?!\\w|\\.\\w)`, "i").test(s)).length;
-  const kept = splitSentences(answer).filter((s) => names(s) < 2 || fail(`answer sentence "${s}"`, "it lists creators; the sections show them, so the answer is a summary"));
-  return kept.join(" ");
 }
 
 /**

@@ -148,17 +148,18 @@ describe("validateFinish", () => {
     expect(kept.checks).toEqual([{ kind: "proof_views_at_least", value: 100_000, from: "question" }]);
   });
 
-  it("admits no figure in free text, drops the sentence, but allows a product name with a digit that the evidence holds", () => {
+  it("keeps the numbers the evidence, the question and the answer's own limits hold, and drops a sentence with any other", () => {
     const { store } = storeWithCreator();
     const args = parseFinish({
-      answer: "Ann reviews GPT-4o. She has 4,321 followers. She posts three times a week. Her best video is 7687877955111947551.",
+      answer: "Ann reviews GPT-4o. She has 4,321 followers and got 250K views, 125 times her usual 2,000. Together they reach 340,000 people. Her best video is 7687877955111947551.",
+      checks: [{ kind: "followers_at_most", value: 10_000, from: "assumption" }],
       creators: [{ handle: "ann", proof_video_id: "100", criteria: [] }],
-      assumptions: ["Small means under 10K followers.", "Small means a modest following."],
+      assumptions: ["Small means under 10K followers.", "Big means over 750K.", "You pay ten thousand dollars at most."],
     });
-    const { failures, kept } = validateFinish(store, args, run);
-    expect(failures.map((f) => f.claim)).toEqual(["answer", "assumption"]);
-    expect(kept.answer).toBe("Ann reviews GPT-4o.");
-    expect(kept.assumptions).toEqual(["Small means a modest following."]);
+    const { failures, kept } = validateFinish(store, args, { ...run, question: "Who fits a budget of $5,000?" });
+    expect(failures.map((f) => [f.claim, f.reason.split(" are not in")[0]])).toEqual([["answer", "figures 340,000, 7687877955111947551"], ["assumption", "figures 750K"]]);
+    expect(kept.answer).toBe("Ann reviews GPT-4o. She has 4,321 followers and got 250K views, 125 times her usual 2,000.");
+    expect(kept.assumptions).toEqual(["Small means under 10K followers.", "You pay ten thousand dollars at most."]);
   });
 
   it("rejects a creator named in the text who is not in the evidence, and one the code lists as not found", () => {

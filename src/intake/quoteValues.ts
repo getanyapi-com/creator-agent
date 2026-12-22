@@ -31,6 +31,11 @@ function wordFigure(m: RegExpMatchArray): number | null {
   return n * (m[2] ? 100 : 1) * (SCALE[(m[3] ?? "").toLowerCase()] ?? 1);
 }
 
+/** Every figure a text writes in words ("ten thousand", "half a million"). */
+export function wordFigures(text: string): number[] {
+  return [...text.matchAll(WORD_FIGURE)].map(wordFigure).filter((n): n is number => n !== null);
+}
+
 /** Typographic dashes and "to" between figures read as the hyphen of a range ("10K–50K", "5k to 20k"). */
 const normalised = (quote: string): string => quote.replace(/[\u2012-\u2015\u2212]/g, "-");
 

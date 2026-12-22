@@ -5,7 +5,7 @@ const plural = (n: number, one: string, many: string): string => `${n} ${n === 1
 
 /**
  * The thresholds the answer used, in plain words with their figures, written by the code from the
- * declared checks (the model may write no figures), and how many creators they left out. When the
+ * declared checks, and how many creators they left out. When the
  * intake step could not read the question's checks, the line says they are as the agent read the
  * question (round 4, F1). Null when the answer declared no check.
  */

@@ -4,7 +4,7 @@ import { MODEL_MAX_TOKENS, MODEL_TIMEOUT_MS } from "../limits.ts";
 import type { ChatModel, ChatRequest } from "../llm.ts";
 import type { ModelPrices } from "../modelCost.ts";
 import { creatorKey } from "../platform.ts";
-import { askReadable } from "./askReadable.ts";
+import { askEach, type Entry } from "./askEach.ts";
 import { TOPIC_CRITERION, topicClaim } from "./close.ts";
 import { creatorRef, parseCreatorRef } from "./evidenceRef.ts";
 import type { FinishArgs } from "./parse.ts";
@@ -91,30 +91,25 @@ export function strictJson(content: string): Record<string, unknown> | null {
   }
 }
 
-/**
- * Reads the verdicts strictly (round 4, B7): every entry must be an object with an id that was asked
- * about, given once, and one of the three answers. Any malformed entry voids the whole reply, so no
- * verdict at all is used; an id left out is simply not answered.
- */
-export function parseVerdicts(content: string, asked: Set<string>): Map<string, Answer> | null {
-  const raw = strictJson(content);
-  if (!raw || !Array.isArray(raw.verdicts)) return null;
-  const out = new Map<string, Answer>();
-  for (const v of raw.verdicts as unknown[]) {
-    const r = typeof v === "object" && v !== null ? (v as Record<string, unknown>) : null;
-    const answer = ANSWERS.find((a) => a === (typeof r?.answer === "string" ? r.answer.toLowerCase() : ""));
-    if (!r || typeof r.id !== "string" || !asked.has(r.id) || out.has(r.id) || !answer) return null;
-    out.set(r.id, answer);
-  }
-  return out;
+/** The entries of the list a reply holds under `key`, each read by `answer`; null when it holds no such list. */
+export function entriesIn<T>(content: string, key: string, answer: (entry: Record<string, unknown>) => T | null): Entry<T>[] | null {
+  const list = strictJson(content)?.[key];
+  if (!Array.isArray(list)) return null;
+  return list.filter((e): e is Record<string, unknown> => typeof e === "object" && e !== null && !Array.isArray(e)).map((e) => [String(e.id), answer(e)]);
+}
+
+/** The verdicts a reply gives; an entry whose answer is none of the three is not one. */
+export function parseVerdicts(content: string): Entry<Answer>[] | null {
+  return entriesIn(content, "verdicts", (e) => ANSWERS.find((a) => a === (typeof e.answer === "string" ? e.answer.toLowerCase() : "")) ?? null);
 }
 
 /**
  * The verifier request for a finish's content claims, or null when it has none; exported to size the closing hold.
- * `priorQuestions`: the thread's earlier questions, oldest first, which a topic claim is about too.
+ * `priorQuestions`: the thread's earlier questions, oldest first, which a topic claim is about too. `only`: the ids
+ * of the items to ask about, when not all.
  */
-export function claimsRequest(ctx: SubjectContext, args: FinishArgs, model: string, priorQuestions: readonly string[] = []): { request: ChatRequest; asked: Set<string>; items: Item[] } | null {
-  const items = itemsFor(args, ctx.question, priorQuestions);
+export function claimsRequest(ctx: SubjectContext, args: FinishArgs, model: string, priorQuestions: readonly string[] = [], only?: ReadonlySet<string>): { request: ChatRequest; items: Item[] } | null {
+  const items = itemsFor(args, ctx.question, priorQuestions).filter((i) => only?.has(i.id) ?? true);
   if (items.length === 0) return null;
   const payload = { subjects: subjectsFor(ctx, items), items: items.map((i) => ({ id: i.id, about: i.about, claim: i.claim, ...(i.cites ? { cites: i.cites } : {}) })) };
   const request: ChatRequest = {
@@ -128,7 +123,7 @@ export function claimsRequest(ctx: SubjectContext, args: FinishArgs, model: stri
     json: true,
     reasoningEffort: "low",
   };
-  return { request, asked: new Set(items.map((i) => i.id)), items };
+  return { request, items };
 }
 
 /**
@@ -138,8 +133,8 @@ export function claimsRequest(ctx: SubjectContext, args: FinishArgs, model: stri
  * when the verifier gives the same answer; anything else, a contradicted verdict on a supported claim
  * included, makes it unknown. The code's own checks are never sent. A pattern keeps its words only when
  * at least two of its videos support it; otherwise it keeps its videos under its heading alone (round
- * 5). When the call cannot run, fit the budget or be read, nothing is verified: every content claim
- * becomes unknown, every pattern is reduced to its heading, and no close creator is kept.
+ * 5). A claim with no usable answer after every try (`askEach`) becomes unknown on its own; when the call cannot run or
+ * fit the budget none has one, so every pattern is reduced to its heading and no close creator is kept.
  */
 export async function verifyClaims(
   v: Verifier,
@@ -150,13 +145,11 @@ export async function verifyClaims(
   const built = claimsRequest(ctx, args, v.model, priorQuestions);
   if (!built) return { kept: args, notes: [], call: null };
   const started = Date.now();
-  const asked = await askReadable(v, built.request, (content) => parseVerdicts(content, built.asked));
-  const byId = asked.value;
-  const verdicts = byId ? new Map(built.items.flatMap((i) => (byId.has(i.id) ? [[i.at, byId.get(i.id) as Answer]] : []))) : null;
-  const failure = verdicts ? null : asked.ran ? "its reply could not be read" : "the check did not run";
-  const costUsd = asked.costUsd;
-  const applied = apply(args, verdicts ?? new Map(), failure);
-  return { ...applied, call: { ms: Date.now() - started, costUsd, ok: failure === null } };
+  const requestFor = (ids: ReadonlySet<string>): ChatRequest => claimsRequest(ctx, args, v.model, priorQuestions, ids)?.request ?? built.request;
+  const { answers, costUsd, ran } = await askEach(v, built.items.map((i) => i.id), requestFor, parseVerdicts);
+  const verdicts = new Map(built.items.flatMap((i) => (answers.has(i.id) ? [[i.at, answers.get(i.id) as Answer] as const] : [])));
+  const failure = answers.size > 0 ? null : ran ? "its reply could not be read" : "the check did not run";
+  return { ...apply(args, verdicts, failure), call: { ms: Date.now() - started, costUsd, ok: failure === null } };
 }
 
 function apply(args: FinishArgs, verdicts: Map<string, Answer>, failure: string | null): { kept: FinishArgs; notes: DroppedClaim[] } {
