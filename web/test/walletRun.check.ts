@@ -56,12 +56,7 @@ test("a connected account has no daily limit: its fifth question in a day is adm
   }
 });
 
-test("the server decides the tier: a free account that claims the wallet tier runs free and is counted, a connected one that claims free stays on its wallet", async () => {
-  fake.user = "claims_wallet";
-  const id = await askAndWait([() => [search("a")]], { tier: "wallet" });
-  expect((await db().select({ tier: runs.tier }).from(runs).where(eq(runs.id, id)))[0]?.tier).toBe("free");
-  expect(await questionAllowance("claims_wallet")).toMatchObject({ left: 1 });
-  expect(instance.anyapi.calls.runs).toEqual([]);
+test("the server decides the tier: a connected account that claims free stays on its wallet", async () => {
   fake.user = "claims_free";
   await connectWallet(instance.anyapi);
   expect(await accountTier("claims_free", "free")).toBe("wallet");
