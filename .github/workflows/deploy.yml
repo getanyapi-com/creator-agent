@@ -3,8 +3,9 @@ name: Deploy
 # Every push to main that passes Check builds the image, pushes it to the
 # registry, rolls the container app, and waits for the new revision to serve.
 # The commit deployed is the one Check passed, not whatever main has become
-# since. The repository variables and secrets it reads are listed in the deploy
-# section of README.md.
+# since. `build` runs the dependencies' code and has no way into Azure; `deploy`
+# signs in and only sends on the image `build` hands over. The repository
+# variables and secrets it reads are listed in the deploy section of README.md.
 on:
   workflow_run:
     workflows: [Check]
@@ -16,36 +17,29 @@ concurrency:
   group: deploy
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
+env:
+  REGISTRY: ${{ vars.AZURE_CONTAINER_REGISTRY }}
+  IMAGE: creator-agent
+  SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+
 jobs:
-  deploy:
+  build:
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
-    permissions:
-      id-token: write
-      contents: read
-    env:
-      RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
-      CONTAINER_APP: ${{ vars.AZURE_CONTAINER_APP }}
-      REGISTRY: ${{ vars.AZURE_CONTAINER_REGISTRY }}
-      HEALTH_URL: ${{ vars.APP_HEALTH_URL }}
-      IMAGE: creator-agent
-      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ env.SHA }}
 
-      - name: Sign in to Azure
-        uses: azure/login@v2
-        with:
-          client-id: ${{ secrets.AZURE_CLIENT_ID }}
-          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
-          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-
-      - name: Build and push the image
+      # The image holds the actions key and anyone may download this repository's
+      # artifacts, so the image is handed over encrypted with that same key.
+      - name: Build the image
         env:
           NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: ${{ secrets.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY }}
         run: |
@@ -54,12 +48,52 @@ jobs:
             echo "::error::NEXT_SERVER_ACTIONS_ENCRYPTION_KEY is not set; every open tab would break on this deploy"
             exit 1
           fi
-          az acr login --name "$REGISTRY"
           TAG="$REGISTRY.azurecr.io/$IMAGE:$SHA"
           docker build -t "$TAG" \
             --secret id=actions_key,env=NEXT_SERVER_ACTIONS_ENCRYPTION_KEY \
             --build-arg NEXT_DEPLOYMENT_ID="$SHA" .
-          docker push "$TAG"
+          docker save "$TAG" | gzip -1 |
+            openssl enc -aes-256-cbc -pbkdf2 -pass env:NEXT_SERVER_ACTIONS_ENCRYPTION_KEY -out image.tar.gz.enc
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: image
+          path: image.tar.gz.enc
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+          overwrite: true # a re-run of the whole workflow uploads again
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write # signs in to Azure
+    env:
+      RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+      CONTAINER_APP: ${{ vars.AZURE_CONTAINER_APP }}
+      HEALTH_URL: ${{ vars.APP_HEALTH_URL }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: image
+
+      - name: Sign in to Azure
+        uses: azure/login@514eba5804f0f7e4d1ff10eb33856fe14bc5f3f2 # v2.3.2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Push the image
+        env:
+          NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: ${{ secrets.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY }}
+        run: |
+          set -euo pipefail
+          openssl enc -d -aes-256-cbc -pbkdf2 -pass env:NEXT_SERVER_ACTIONS_ENCRYPTION_KEY -in image.tar.gz.enc |
+            gunzip | docker load
+          az acr login --name "$REGISTRY"
+          docker push "$REGISTRY.azurecr.io/$IMAGE:$SHA"
 
       # The image applies its own migrations from docker-entrypoint.sh before it
       # serves, and the app is pinned to one replica, so a deploy runs them once.
